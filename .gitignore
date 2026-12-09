@@ -19,7 +19,8 @@ build/
 Thumbs.db
 *.log
 
-# Temporary and Upload directories
+# Temporary, local DB and Upload directories
+server/data/db.json
 server/uploads/
 uploads/
 temp/
