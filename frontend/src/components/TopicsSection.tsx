@@ -20,9 +20,25 @@ export default function TopicsSection({ topics }: Props) {
           return (
             <article key={topic.name} className={`topic-card card priority-${topic.importance}`}>
               <div className="topic-head">
-                <h4>{topic.name}</h4>
+                <h4>
+                  {topic.name}
+                  {(topic.uncertainMappings || 0) > 0 && (
+                    <span className="uncertain-badge" title="Some questions were matched only partially">
+                      {topic.uncertainMappings} uncertain
+                    </span>
+                  )}
+                </h4>
                 <span className={`priority-pill ${priorityClass(topic.importance)}`}>{importanceLabel(topic.importance)}</span>
               </div>
+
+              {(topic.source || topic.mappingConfidence != null) && (
+                <p className="topic-reason" style={{ marginTop: 0 }}>
+                  {topic.source === 'syllabus' ? 'From syllabus' : 'Discovered in past papers'}
+                  {topic.mappingConfidence != null
+                    ? ` · mapping confidence ${Math.round(topic.mappingConfidence * 100)}%`
+                    : ''}
+                </p>
+              )}
 
               <div className="topic-metrics">
                 <div className="metric">

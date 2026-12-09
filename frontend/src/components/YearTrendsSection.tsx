@@ -1,18 +1,19 @@
-import type { YearTrendItem, QuestionTypeItem } from '../types';
+import type { QuestionTypeItem, UnitDistributionItem, YearTrendItem } from '../types';
 
 interface Props {
   trends?: YearTrendItem[];
   questionTypes?: QuestionTypeItem[];
+  unitDistribution?: UnitDistributionItem[];
 }
 
-export default function YearTrendsSection({ trends = [], questionTypes = [] }: Props) {
-  if (trends.length === 0 && questionTypes.length === 0) return null;
+export default function YearTrendsSection({ trends = [], questionTypes = [], unitDistribution = [] }: Props) {
+  if (trends.length === 0 && questionTypes.length === 0 && unitDistribution.length === 0) return null;
 
   return (
     <section className="section">
       <div className="section-head">
         <h3>📈 Past Paper Trends</h3>
-        <p>Topic appearance frequency and question type breakdown derived from your past year exam papers.</p>
+        <p>Topic appearance frequency, unit-wise distribution, and question type breakdown derived from your past year exam papers.</p>
       </div>
 
       <div className="trends-grid">
@@ -29,6 +30,36 @@ export default function YearTrendsSection({ trends = [], questionTypes = [] }: P
                   </div>
                 );
               })}
+            </div>
+          </div>
+        )}
+
+        {unitDistribution.length > 0 && (
+          <div className="card year-table-card">
+            <h4>Unit-Wise Question Distribution</h4>
+            <div className="table-responsive">
+              <table className="trends-table">
+                <thead>
+                  <tr>
+                    <th>Unit</th>
+                    <th>Questions</th>
+                    <th>Papers</th>
+                    <th>Notes</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {unitDistribution.map((u) => (
+                    <tr key={u.unitNumber}>
+                      <td className="font-medium">Unit {u.unitNumber}: {u.unitName}</td>
+                      <td>{u.questionCount} ({u.percentage.toFixed(1)}%)</td>
+                      <td>{u.paperCount}/{u.totalPapers}</td>
+                      <td>
+                        {u.totalTopicsCount ? `${u.coveredTopicsCount ?? 0}/${u.totalTopicsCount} topics` : '—'}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           </div>
         )}

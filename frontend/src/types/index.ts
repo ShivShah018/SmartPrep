@@ -5,12 +5,14 @@ export interface SyllabusUnit {
   unitName: string;
   topics: string[];
   weightage: string | null;
+  sourceDocument?: string | null;
 }
 
 export interface PrerequisiteItem {
   topic: string;
   prerequisiteTopic: string;
   reason: string;
+  sourceDocument?: string;
 }
 
 export interface YearTrendItem {
@@ -24,14 +26,51 @@ export interface QuestionTypeItem {
   percentage: number;
 }
 
+export interface NotesSource {
+  documentName: string;
+  pageNumber: number;
+}
+
+export interface RelevantPyqQuestion {
+  paperName: string;
+  year: string;
+  question: string;
+  uncertain?: boolean;
+}
+
+export type CrossDocQuadrant =
+  | 'high-freq-adequate-notes'
+  | 'high-freq-insufficient-notes'
+  | 'low-freq-adequate-notes'
+  | 'low-freq-insufficient-notes'
+  | 'not-observed-in-pyqs';
+
 export interface CrossDocumentMatrixItem {
   topic: string;
   unitName: string | null;
   pyqFrequency: number;
   totalPapers: number;
+  years?: string[];
+  relevantQuestions?: RelevantPyqQuestion[];
   notesCovered: boolean;
-  notesSources: Array<{ documentName: string; pageNumber: number }>;
+  notesSources: NotesSource[];
+  notesAvailable?: boolean;
+  coverageConfidence?: number;
   status: 'high-priority' | 'gap' | 'covered' | 'low-yield';
+  quadrant?: CrossDocQuadrant;
+  preparationPriority?: 'High' | 'Medium' | 'Low';
+}
+
+export interface UnitDistributionItem {
+  unitNumber: number;
+  unitName: string;
+  questionCount: number;
+  paperCount: number;
+  totalPapers: number;
+  percentage: number;
+  coveredTopicsCount?: number;
+  totalTopicsCount?: number;
+  topics: string[];
 }
 
 export interface Topic {
@@ -43,6 +82,10 @@ export interface Topic {
   importance: Importance;
   questionPatterns: string[];
   reason: string;
+  source?: 'syllabus' | 'pyq';
+  mappingConfidence?: number;
+  uncertainMappings?: number;
+  evidenceQuestions?: number;
 }
 
 export interface QuestionPattern {
@@ -58,13 +101,40 @@ export interface PreparationOrderItem {
   reason: string;
 }
 
+export interface PriorityMatrixItem {
+  rank: number;
+  topic: string;
+  unitName?: string | null;
+  pyqFrequency: number;
+  totalPapers?: number;
+  frequencyRatio: number;
+  notesCovered: boolean;
+  priorityScore: number;
+  priorityTier?: 'High' | 'Medium' | 'Low';
+  evidence: string;
+}
+
+export interface AnalyzedQuestion {
+  question: string;
+  type?: 'theory' | 'numerical' | 'derivation' | 'diagram' | 'other';
+  topics?: string[];
+  mappingConfidence?: number;
+  uncertain?: boolean;
+}
+
 export interface PaperStatus {
   id: string;
   name: string;
   status: 'ok' | 'failed';
   error: string | null;
   year?: string | null;
-  questions: Array<{ question: string }>;
+  questions: AnalyzedQuestion[];
+}
+
+export interface DocumentError {
+  name: string;
+  category: 'pyq' | 'syllabus' | 'notes';
+  error: string;
 }
 
 export interface AnalysisSummary {
@@ -79,7 +149,20 @@ export interface AnalysisSummary {
   unitsDetected?: number;
 }
 
+export interface MappingQuality {
+  totalQuestions: number;
+  confidentMappings: number;
+  uncertainMappings: number;
+  unmappedQuestions: number;
+  method: string;
+  notes?: string;
+}
+
 export interface AnalysisResult {
+  id?: string;
+  createdAt?: string;
+  subjectName?: string;
+  courseName?: string;
   summary: AnalysisSummary;
   papers: PaperStatus[];
   syllabusUnits?: SyllabusUnit[];
@@ -88,8 +171,14 @@ export interface AnalysisResult {
   questionPatterns: QuestionPattern[];
   yearTrends?: YearTrendItem[];
   questionTypes?: QuestionTypeItem[];
+  unitDistribution?: UnitDistributionItem[];
   crossDocumentMatrix?: CrossDocumentMatrixItem[];
   preparationOrder: PreparationOrderItem[];
+  priorityMatrix?: PriorityMatrixItem[];
+  mappingQuality?: MappingQuality;
+  analysisMethod?: string;
+  analyzedAt?: string;
+  documentErrors?: DocumentError[];
 }
 
 export interface ApiResponse<T> {
@@ -101,15 +190,39 @@ export interface ApiResponse<T> {
 
 export type AnalysisPhase = 'idle' | 'uploading' | 'processing' | 'analyzing' | 'done' | 'error';
 
+// Auth Types
+export interface AuthUser {
+  id: string;
+  email: string;
+  name?: string;
+  createdAt?: string;
+}
+
+export interface AuthSession {
+  token: string;
+  user: AuthUser;
+}
+
 // RAG & Chat Types
+export type DocumentCategory = 'syllabus' | 'notes' | 'pyq' | 'other';
+
 export interface DocumentItem {
   id: string;
   originalName: string;
   mimeType: string;
+  category?: DocumentCategory;
   fileSize: number;
   totalPages: number;
   totalChunks: number;
   createdAt: string;
+}
+
+export interface AnalysisHistoryItem {
+  id: string;
+  createdAt: string;
+  subjectName: string;
+  courseName: string;
+  summary: AnalysisSummary;
 }
 
 export interface ConversationItem {

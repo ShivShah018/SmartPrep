@@ -1,5 +1,5 @@
 import React from 'react';
-import type { ConversationItem, DocumentItem } from '../types';
+import type { AuthUser, ConversationItem, DocumentItem } from '../types';
 
 interface SidebarProps {
   activeTab: 'chat' | 'documents' | 'analysis';
@@ -10,6 +10,8 @@ interface SidebarProps {
   onNewChat: () => void;
   onDeleteConversation: (id: string, e: React.MouseEvent) => void;
   documents: DocumentItem[];
+  user: AuthUser;
+  onLogout: () => void;
 }
 
 export default function Sidebar({
@@ -21,6 +23,8 @@ export default function Sidebar({
   onNewChat,
   onDeleteConversation,
   documents,
+  user,
+  onLogout,
 }: SidebarProps) {
   return (
     <aside className="sidebar">
@@ -97,6 +101,15 @@ export default function Sidebar({
       )}
 
       <div className="sidebar-footer">
+        <div className="sidebar-account">
+          <div style={{ minWidth: 0 }}>
+            <strong title={user.name || user.email}>{user.name || user.email}</strong>
+            <span title={user.email}>{user.email}</span>
+          </div>
+          <button type="button" className="logout-btn" onClick={onLogout}>
+            Sign out
+          </button>
+        </div>
         <div className="system-status">
           <span className="status-dot"></span>
           <span>{documents.length > 0 ? 'Study workspace ready' : 'Ready to add materials'}</span>

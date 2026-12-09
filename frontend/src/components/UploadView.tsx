@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import TypewriterStatus from './TypewriterStatus';
-import type { AnalysisPhase } from '../types';
+import type { AnalysisHistoryItem, AnalysisPhase } from '../types';
 
 const ACCEPTED = '.pdf,.docx,.txt,.md';
 
@@ -15,6 +15,8 @@ interface Props {
   error: string | null;
   onAnalyze: (data: CategorizedFiles, subjectName: string, courseName: string) => void;
   onReset: () => void;
+  history?: AnalysisHistoryItem[];
+  onSelectHistory?: (id: string) => void;
 }
 
 const ANALYSIS_STATUS_STEPS = [
@@ -26,7 +28,7 @@ const ANALYSIS_STATUS_STEPS = [
   'Preparing your course analysis...',
 ];
 
-export default function UploadView({ phase, error, onAnalyze, onReset }: Props) {
+export default function UploadView({ phase, error, onAnalyze, onReset, history = [], onSelectHistory }: Props) {
   const [pyqFiles, setPyqFiles] = useState<File[]>([]);
   const [syllabusFiles, setSyllabusFiles] = useState<File[]>([]);
   const [notesFiles, setNotesFiles] = useState<File[]>([]);
@@ -241,6 +243,47 @@ export default function UploadView({ phase, error, onAnalyze, onReset }: Props) 
             Try again
           </button>
         </div>
+      )}
+
+      {history.length > 0 && onSelectHistory && (
+        <section className="card" style={{ marginTop: '24px' }}>
+          <h3 style={{ marginTop: 0 }}>Previous Course Analyses</h3>
+          <div style={{ display: 'grid', gap: '10px' }}>
+            {history.map((item) => (
+              <div
+                key={item.id}
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  gap: '12px',
+                  padding: '10px 12px',
+                  border: '1px solid var(--border)',
+                  borderRadius: '8px',
+                  flexWrap: 'wrap',
+                }}
+              >
+                <div>
+                  <strong>
+                    {[item.subjectName, item.courseName].filter(Boolean).join(' · ') || 'Course Analysis'}
+                  </strong>
+                  <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
+                    {new Date(item.createdAt).toLocaleString()} · {item.summary.papersAnalyzed} paper(s) ·{' '}
+                    {item.summary.topicsDetected} topic(s)
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  disabled={busy}
+                  onClick={() => onSelectHistory(item.id)}
+                >
+                  View Report
+                </button>
+              </div>
+            ))}
+          </div>
+        </section>
       )}
     </main>
   );

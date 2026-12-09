@@ -1,14 +1,23 @@
 import React, { useState } from 'react';
-import type { DocumentItem } from '../types';
+import type { DocumentCategory, DocumentItem } from '../types';
+
+const CATEGORY_LABELS: Record<DocumentCategory, string> = {
+  syllabus: 'Syllabus',
+  notes: 'Notes & Textbooks',
+  pyq: 'Past Papers (PYQ)',
+  other: 'Other',
+};
 
 interface DocumentsViewProps {
   documents: DocumentItem[];
-  onUpload: (files: File[]) => Promise<void>;
+  onUpload: (files: File[], category: DocumentCategory) => Promise<void>;
   onDelete: (id: string) => Promise<void>;
 }
 
 export default function DocumentsView({ documents, onUpload, onDelete }: DocumentsViewProps) {
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
+  const [category, setCategory] = useState<DocumentCategory>('notes');
+  const [filterCategory, setFilterCategory] = useState<'all' | DocumentCategory>('all');
   const [isUploading, setIsUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
 
@@ -26,7 +35,7 @@ export default function DocumentsView({ documents, onUpload, onDelete }: Documen
     setIsUploading(true);
     setUploadError(null);
     try {
-      await onUpload(selectedFiles);
+      await onUpload(selectedFiles, category);
       setSelectedFiles([]);
     } catch (err) {
       setUploadError(err instanceof Error ? err.message : 'Document processing failed.');
@@ -53,6 +62,31 @@ export default function DocumentsView({ documents, onUpload, onDelete }: Documen
         <p className="upload-subtitle">Supports PDF, DOCX, TXT, and Markdown files up to 25MB.</p>
 
         <form onSubmit={handleUploadSubmit} className="upload-form">
+          <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+            <label htmlFor="doc-category" style={{ fontSize: '13px', fontWeight: 600 }}>
+              Material Type:
+            </label>
+            <select
+              id="doc-category"
+              value={category}
+              disabled={isUploading}
+              onChange={(e) => setCategory(e.target.value as DocumentCategory)}
+              style={{
+                padding: '6px 10px',
+                borderRadius: '8px',
+                border: '1px solid var(--border)',
+                background: 'var(--surface)',
+                color: 'var(--text)',
+                fontSize: '13px',
+              }}
+            >
+              <option value="syllabus">Syllabus</option>
+              <option value="notes">Notes &amp; Textbooks</option>
+              <option value="pyq">Past Papers (PYQ)</option>
+              <option value="other">Other</option>
+            </select>
+          </div>
+
           <div className="file-input-wrapper">
             <input
               type="file"
@@ -96,7 +130,24 @@ export default function DocumentsView({ documents, onUpload, onDelete }: Documen
       </div>
 
       <div className="indexed-docs-section">
-        <h3>Your Study Library ({documents.length})</h3>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px', marginBottom: '12px' }}>
+          <h3 style={{ margin: 0 }}>Your Study Library ({documents.length})</h3>
+          {documents.length > 0 && (
+            <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+              {(['all', 'syllabus', 'notes', 'pyq', 'other'] as const).map((cat) => (
+                <button
+                  key={cat}
+                  type="button"
+                  className={`btn ${filterCategory === cat ? 'btn-primary' : 'btn-ghost'}`}
+                  style={{ padding: '4px 10px', fontSize: '12px' }}
+                  onClick={() => setFilterCategory(cat)}
+                >
+                  {cat === 'all' ? 'All' : CATEGORY_LABELS[cat]}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
 
         {documents.length === 0 ? (
           <div className="empty-docs-card card" style={{ textAlign: 'center', padding: '36px 20px' }}>
@@ -108,26 +159,34 @@ export default function DocumentsView({ documents, onUpload, onDelete }: Documen
           </div>
         ) : (
           <div className="docs-grid">
-            {documents.map((doc) => (
-              <div key={doc.id} className="doc-card card">
-                <div className="doc-icon">📄</div>
-                <div className="doc-info">
-                  <h4 className="doc-name" title={doc.originalName}>
-                    {doc.originalName}
-                  </h4>
-                  <div className="doc-meta">
-                    <span>{doc.totalPages} Page(s)</span> • <span style={{ color: 'var(--primary)', fontWeight: 600 }}>✓ Ready to use</span> • <span>{formatFileSize(doc.fileSize)}</span>
+            {documents
+              .filter((doc) => filterCategory === 'all' || (doc.category || 'other') === filterCategory)
+              .map((doc) => {
+                const docCat = doc.category || 'other';
+                return (
+                  <div key={doc.id} className="doc-card card">
+                    <div className="doc-icon">📄</div>
+                    <div className="doc-info">
+                      <h4 className="doc-name" title={doc.originalName}>
+                        {doc.originalName}
+                      </h4>
+                      <div className="doc-meta">
+                        <span className="paper-chip" style={{ marginRight: '4px' }}>
+                          {CATEGORY_LABELS[docCat]}
+                        </span>
+                        <span>{doc.totalPages} Page(s)</span> • <span style={{ color: 'var(--primary)', fontWeight: 600 }}>✓ Ready to use</span> • <span>{formatFileSize(doc.fileSize)}</span>
+                      </div>
+                    </div>
+                    <button
+                      className="doc-delete-btn"
+                      onClick={() => onDelete(doc.id)}
+                      title="Remove material"
+                    >
+                      🗑️
+                    </button>
                   </div>
-                </div>
-                <button
-                  className="doc-delete-btn"
-                  onClick={() => onDelete(doc.id)}
-                  title="Remove material"
-                >
-                  🗑️
-                </button>
-              </div>
-            ))}
+                );
+              })}
           </div>
         )}
       </div>

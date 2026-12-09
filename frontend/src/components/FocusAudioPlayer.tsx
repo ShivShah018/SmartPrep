@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 
 type SoundType = 'white' | 'brown' | 'rain' | 'cafe';
 
@@ -12,8 +12,9 @@ export default function FocusAudioPlayer() {
   const gainNodeRef = useRef<GainNode | null>(null);
   const sourceNodeRef = useRef<AudioNode | null>(null);
   const intervalRef = useRef<number | null>(null);
+  const volumeRef = useRef(volume);
 
-  const stopAudio = () => {
+  const stopAudio = useCallback(() => {
     if (intervalRef.current) {
       window.clearInterval(intervalRef.current);
       intervalRef.current = null;
@@ -22,7 +23,7 @@ export default function FocusAudioPlayer() {
       try {
         (sourceNodeRef.current as AudioBufferSourceNode).stop?.();
         sourceNodeRef.current.disconnect();
-      } catch (e) {
+      } catch {
         // ignore
       }
       sourceNodeRef.current = null;
@@ -30,13 +31,13 @@ export default function FocusAudioPlayer() {
     if (audioCtxRef.current && audioCtxRef.current.state !== 'closed') {
       try {
         audioCtxRef.current.suspend();
-      } catch (e) {
+      } catch {
         // ignore
       }
     }
-  };
+  }, []);
 
-  const startAudio = (type: SoundType) => {
+  const startAudio = useCallback((type: SoundType) => {
     stopAudio();
 
     const AudioContextClass = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
@@ -51,7 +52,7 @@ export default function FocusAudioPlayer() {
     }
 
     const gainNode = ctx.createGain();
-    gainNode.gain.setValueAtTime(volume, ctx.currentTime);
+    gainNode.gain.setValueAtTime(volumeRef.current, ctx.currentTime);
     gainNode.connect(ctx.destination);
     gainNodeRef.current = gainNode;
 
@@ -100,7 +101,7 @@ export default function FocusAudioPlayer() {
     filter.connect(gainNode);
     whiteNoise.start();
     sourceNodeRef.current = whiteNoise;
-  };
+  }, [stopAudio]);
 
   useEffect(() => {
     if (isPlaying) {
@@ -109,9 +110,10 @@ export default function FocusAudioPlayer() {
       stopAudio();
     }
     return () => stopAudio();
-  }, [isPlaying, soundType]);
+  }, [isPlaying, soundType, startAudio, stopAudio]);
 
   useEffect(() => {
+    volumeRef.current = volume;
     if (gainNodeRef.current && audioCtxRef.current) {
       gainNodeRef.current.gain.setValueAtTime(volume, audioCtxRef.current.currentTime);
     }

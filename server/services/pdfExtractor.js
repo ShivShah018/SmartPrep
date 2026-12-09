@@ -59,11 +59,7 @@ export async function extractPdfWithPages(buffer, filename = 'document.pdf') {
 
     // 3. Scanned / Handwritten PDF: No text found -> Invoke Vision OCR Fallback!
     return await performVisionOcrForPdf(buffer, filename);
-  } catch (err) {
-    try {
-      return await performVisionOcrForPdf(buffer, filename);
-    } catch (visionErr) {
-      throw visionErr;
-    }
+  } catch {
+    return await performVisionOcrForPdf(buffer, filename);
   }
 }

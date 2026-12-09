@@ -37,7 +37,19 @@ export default function CoverageSection({ papers }: Props) {
               {open && (
                 <ol className="coverage-questions">
                   {paper.questions.map((q, i) => (
-                    <li key={i}><span className="q-num">Q{i + 1}</span>{q.question}</li>
+                    <li key={i}>
+                      <span className="q-num">Q{i + 1}</span>
+                      <span>{q.question}</span>
+                      <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginTop: '4px' }}>
+                        {q.type && <span className="paper-chip">{q.type}</span>}
+                        {q.topics && q.topics.map((t) => (
+                          <span key={t} className="paper-chip">{t}</span>
+                        ))}
+                        {q.uncertain && (
+                          <span className="uncertain-badge">Uncertain mapping</span>
+                        )}
+                      </div>
+                    </li>
                   ))}
                 </ol>
               )}

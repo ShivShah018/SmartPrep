@@ -2,12 +2,13 @@ import { GoogleGenerativeAI } from '@google/generative-ai';
 import pdfParse from 'pdf-parse';
 import { config } from '../config.js';
 import { AppError } from '../utils/errors.js';
-
-const FALLBACK_MODELS = [
-  'gemini-3.5-flash-lite',
-  'gemini-3.5-flash',
-  'gemini-3.6-flash',
-];
+import {
+  assertSafeAndNonEmptyResponse,
+  executeWithRetryAndFallback,
+  getOcrModels,
+  sanitizeGeminiError,
+  withTimeout,
+} from './gemini.client.js';
 
 const OCR_PROMPT = `You are SmartPrep's academic vision assistant.
 Transcribe all visible content from this document page faithfully.
@@ -67,28 +68,22 @@ export async function transcribePageImage(imageBuffer, mimeType = 'image/jpeg') 
     },
   };
 
-  const primary = config.geminiModel ? config.geminiModel.split('/').pop() : 'gemini-3.5-flash-lite';
-  const modelsToTry = [primary, ...FALLBACK_MODELS.filter((m) => m !== primary)];
-  let lastErr = null;
+  const modelsToTry = getOcrModels(config.geminiOcrModel);
 
-  for (const modelName of modelsToTry) {
-    try {
-      const model = genAI.getGenerativeModel({ model: modelName });
-      const result = await model.generateContent([OCR_PROMPT, imagePart]);
-      const text = result.response.text().trim();
-      if (text) {
+  try {
+    return await executeWithRetryAndFallback({
+      models: modelsToTry,
+      runFn: async (modelName) => {
+        const model = genAI.getGenerativeModel({ model: modelName });
+        const result = await withTimeout(model.generateContent([OCR_PROMPT, imagePart]));
+        const text = result.response?.text?.().trim() || '';
+        assertSafeAndNonEmptyResponse(result.response, text);
         return text;
-      }
-    } catch (err) {
-      console.warn(`[SmartPrep Vision OCR] Model "${modelName}" failed for page image (${err.message}). Retrying fallback model...`);
-      lastErr = err;
-    }
+      },
+    });
+  } catch (err) {
+    throw sanitizeGeminiError(err);
   }
-
-  if (lastErr) {
-    throw lastErr;
-  }
-  return '';
 }
 
 /**
@@ -125,13 +120,13 @@ export async function performVisionOcrForPdf(buffer, filename = 'document.pdf') 
               }
             }
           }
-        } catch (e) {
+        } catch {
           // ignore page error
         }
         return '';
       };
       await pdfParse(buffer, { pagerender: renderPage });
-    } catch (e) {
+    } catch {
       // ignore
     }
   }
@@ -140,28 +135,38 @@ export async function performVisionOcrForPdf(buffer, filename = 'document.pdf') 
     throw new AppError(`We couldn't read this material clearly. Try uploading a clearer scan or higher-quality PDF.`, 422);
   }
 
-  const pages = [];
   const sortedEntries = Array.from(pageImageMap.entries()).sort((a, b) => a[0] - b[0]);
+  const results = new Array(sortedEntries.length).fill(null);
+  const concurrency = Math.min(2, sortedEntries.length);
+  let cursor = 0;
 
-  for (const [pageNum, imgBuf] of sortedEntries) {
-    try {
-      const transcribedText = await transcribePageImage(imgBuf);
-      const cleanText = transcribedText.replace(/\[unclear\]/gi, '').trim();
+  async function worker() {
+    while (true) {
+      const idx = cursor++;
+      if (idx >= sortedEntries.length) return;
+      const [pageNum, imgBuf] = sortedEntries[idx];
+      try {
+        const transcribedText = await transcribePageImage(imgBuf);
+        const cleanText = transcribedText.replace(/\[unclear\]/gi, '').trim();
 
-      // Only accept page if it contains actual readable transcription (not just "[unclear]")
-      if (cleanText.length >= 10) {
-        pages.push({
-          pageNumber: pageNum,
-          text: transcribedText,
-          extractionMethod: 'vision',
-        });
-      } else {
-        console.warn(`[SmartPrep Vision OCR] Page ${pageNum} of "${filename}" returned insufficient readable text.`);
+        // Only accept page if it contains actual readable transcription (not just "[unclear]")
+        if (cleanText.length >= 10) {
+          results[idx] = {
+            pageNumber: pageNum,
+            text: transcribedText,
+            extractionMethod: 'vision',
+          };
+        } else {
+          console.warn(`[SmartPrep Vision OCR] Page ${pageNum} of "${filename}" returned insufficient readable text.`);
+        }
+      } catch (err) {
+        console.warn(`[SmartPrep Vision OCR] Failed page ${pageNum} of "${filename}":`, err.message);
       }
-    } catch (err) {
-      console.warn(`[SmartPrep Vision OCR] Failed page ${pageNum} of "${filename}":`, err.message);
     }
   }
+
+  await Promise.all(Array.from({ length: concurrency }, worker));
+  const pages = results.filter(Boolean);
 
   if (pages.length === 0) {
     throw new AppError(`We couldn't read this material clearly. Try uploading a clearer scan or higher-quality PDF.`, 422);

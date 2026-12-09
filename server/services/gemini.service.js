@@ -2,6 +2,13 @@ import { GoogleGenerativeAI } from '@google/generative-ai';
 import { config } from '../config.js';
 import { SYSTEM_PROMPT, buildAnalysisUserContent } from '../prompts/analysis.prompt.js';
 import { AppError } from '../utils/errors.js';
+import {
+  assertSafeAndNonEmptyResponse,
+  executeWithRetryAndFallback,
+  getGenerationModels,
+  sanitizeGeminiError,
+  withTimeout,
+} from './gemini.client.js';
 
 function stripJsonFences(text) {
   return text
@@ -22,52 +29,48 @@ function parseJson(text) {
       if (start !== -1 && end > start) {
         return JSON.parse(text.slice(start, end + 1));
       }
-      throw new Error('Gemini did not return parseable JSON.');
+      const err = new Error('Gemini did not return parseable JSON.');
+      err.code = 'GEMINI_INVALID_JSON';
+      throw err;
     }
   }
 }
-
-function extractModelName(model) {
-  return model ? model.split('/').pop() : 'gemini-3.5-flash-lite';
-}
-
-const FALLBACK_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-3.6-flash'];
 
 async function generateStructuredWithFallback(genAI, primaryModelName, contents, schema) {
-  const primary = extractModelName(primaryModelName);
-  const modelsToTry = [primary, ...FALLBACK_MODELS.filter(m => m !== primary)];
-  let lastError = null;
+  const modelsToTry = getGenerationModels(primaryModelName);
 
-  for (const modelName of modelsToTry) {
-    try {
+  return executeWithRetryAndFallback({
+    models: modelsToTry,
+    runFn: async (modelName) => {
       const model = genAI.getGenerativeModel({ model: modelName });
+      let result;
       try {
-        const result = await model.generateContent({
-          contents,
-          generationConfig: {
-            responseMimeType: 'application/json',
-            responseSchema: schema,
-            temperature: 0.2,
-          },
-        });
-        return result.response.text();
-      } catch (schemaErr) {
-        const result = await model.generateContent({
-          contents,
-          generationConfig: {
-            responseMimeType: 'application/json',
-            temperature: 0.2,
-          },
-        });
-        return result.response.text();
+        result = await withTimeout(
+          model.generateContent({
+            contents,
+            generationConfig: {
+              responseMimeType: 'application/json',
+              responseSchema: schema,
+              temperature: 0.2,
+            },
+          })
+        );
+      } catch {
+        result = await withTimeout(
+          model.generateContent({
+            contents,
+            generationConfig: {
+              responseMimeType: 'application/json',
+              temperature: 0.2,
+            },
+          })
+        );
       }
-    } catch (err) {
-      console.warn(`[SmartPrep Gemini] Model "${modelName}" unavailable or returned error (${err.message}). Retrying with next supported model...`);
-      lastError = err;
-    }
-  }
-
-  throw lastError;
+      const text = result.response?.text?.() || '';
+      assertSafeAndNonEmptyResponse(result.response, text);
+      return text;
+    },
+  });
 }
 
 export async function analyzeWithGemini(data, meta = {}) {
@@ -204,15 +207,19 @@ export async function analyzeWithGemini(data, meta = {}) {
 
   const userContent = buildAnalysisUserContent(payload);
 
-  const text = await generateStructuredWithFallback(
-    genAI,
-    config.geminiModel,
-    [
-      { role: 'user', parts: [{ text: SYSTEM_PROMPT }] },
-      { role: 'user', parts: [{ text: userContent }] },
-    ],
-    responseSchema
-  );
+  try {
+    const text = await generateStructuredWithFallback(
+      genAI,
+      config.geminiModel,
+      [
+        { role: 'user', parts: [{ text: SYSTEM_PROMPT }] },
+        { role: 'user', parts: [{ text: userContent }] },
+      ],
+      responseSchema
+    );
 
-  return parseJson(text);
+    return parseJson(text);
+  } catch (err) {
+    throw sanitizeGeminiError(err);
+  }
 }

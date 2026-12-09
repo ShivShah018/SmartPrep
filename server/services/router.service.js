@@ -1,65 +1,68 @@
 /**
- * Server-side fast query router (< 0.1ms execution time).
- * Classifies query into: 'GENERAL' | 'RAG' | 'ANALYSIS' without calling any LLM.
+ * Deterministic, sub-millisecond query router.
+ *
+ * RAG mode is document-grounded by design: once the student has enabled
+ * "Answer from Study Materials", content questions must go through retrieval
+ * even when they do not literally contain the word "document". Only purely
+ * conversational messages (greetings, thanks, capability questions) bypass it.
  */
 
 const GREETINGS_AND_CASUAL = new Set([
   'hi', 'hello', 'hey', 'heya', 'hola', 'greetings',
-  'thanks', 'thank you', 'thx', 'ty',
-  'ok', 'okay', 'cool', 'great', 'awesome', 'fine',
+  'thanks', 'thank you', 'thx', 'ty', 'ok', 'okay', 'cool', 'great', 'awesome', 'fine',
   'good morning', 'good afternoon', 'good evening', 'good night',
   'who are you', 'who are you?', 'what can you do', 'what can you do?',
-  'help', 'help me', 'tell me a joke', 'explain what you can do'
+  'help', 'help me', 'tell me a joke', 'explain what you can do',
 ]);
 
-const RAG_EXPLICIT_KEYWORDS = [
-  'document', 'documents', 'pdf', 'notes', 'syllabus', 'page', 'chapter',
-  'section', 'uploaded', 'file', 'files', 'textbook', 'material',
-  'according to', 'from my notes', 'from the document', 'in my notes',
-  'in the pdf', 'definition given in', 'from the uploaded', 'my notes',
-  'my uploaded', 'my pdf'
+const CASUAL_PREFIXES = [
+  'hi ', 'hello ', 'hey ', 'thanks ', 'thank you ', 'good morning', 'good afternoon', 'good evening',
 ];
 
-const ANALYSIS_KEYWORDS = [
+const ANALYSIS_INTENT_KEYWORDS = [
   'analyze', 'pyq', 'pyqs', 'past paper', 'past papers', 'repeated question',
   'repeated questions', 'important topics from papers', 'unit-wise frequency',
-  'compare syllabus with pyqs'
+  'compare syllabus with pyqs', 'question pattern',
 ];
 
-export function classifyQuery({ query, mode = 'rag' }) {
+function isCasual(trimmed) {
+  const normalized = trimmed.replace(/[!.?,;:]+$/g, '').trim();
+  if (GREETINGS_AND_CASUAL.has(normalized)) return true;
+  if (CASUAL_PREFIXES.some((prefix) => normalized.startsWith(prefix)) && normalized.length <= 40) {
+    return true;
+  }
+  return false;
+}
+
+export function classifyQuery({ query, mode = 'rag', documentCount = 0 } = {}) {
   const t0 = Date.now();
   const trimmed = (query || '').trim().toLowerCase();
 
-  // 1. General AI mode is ALWAYS GENERAL
   if (mode === 'general') {
-    return { route: 'GENERAL', durationMs: Date.now() - t0 };
+    return { route: 'GENERAL', reason: 'general-mode', durationMs: Date.now() - t0 };
   }
 
-  // 2. Exact match for casual greetings & acknowledgements
-  if (GREETINGS_AND_CASUAL.has(trimmed)) {
-    return { route: 'GENERAL', durationMs: Date.now() - t0 };
+  if (!trimmed) {
+    return { route: 'GENERAL', reason: 'empty-query', durationMs: Date.now() - t0 };
   }
 
-  // 3. Short casual queries without document keywords (e.g. "hi there", "thanks a lot")
-  if (trimmed.length < 15) {
-    const hasDocKeyword = RAG_EXPLICIT_KEYWORDS.some(kw => trimmed.includes(kw));
-    if (!hasDocKeyword) {
-      return { route: 'GENERAL', durationMs: Date.now() - t0 };
-    }
+  if (isCasual(trimmed)) {
+    return { route: 'GENERAL', reason: 'casual-conversation', durationMs: Date.now() - t0 };
   }
 
-  // 4. Check Analysis keywords
-  const hasAnalysis = ANALYSIS_KEYWORDS.some(kw => trimmed.includes(kw));
-  if (hasAnalysis) {
-    return { route: 'ANALYSIS', durationMs: Date.now() - t0 };
+  if (ANALYSIS_INTENT_KEYWORDS.some((keyword) => trimmed.includes(keyword))) {
+    return {
+      route: 'RAG',
+      reason: 'analysis-intent',
+      documentCount,
+      durationMs: Date.now() - t0,
+    };
   }
 
-  // 5. Check explicit RAG keywords
-  const hasRagKeyword = RAG_EXPLICIT_KEYWORDS.some(kw => trimmed.includes(kw));
-  if (hasRagKeyword) {
-    return { route: 'RAG', durationMs: Date.now() - t0 };
-  }
-
-  // 6. Default general academic query (e.g. "explain arrays", "what is a binary tree?")
-  return { route: 'GENERAL', durationMs: Date.now() - t0 };
+  return {
+    route: 'RAG',
+    reason: documentCount === 0 ? 'rag-mode-no-documents' : 'rag-mode-documents',
+    documentCount,
+    durationMs: Date.now() - t0,
+  };
 }

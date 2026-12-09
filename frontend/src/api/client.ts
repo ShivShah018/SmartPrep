@@ -1,26 +1,107 @@
 import axios from 'axios';
 import type {
+  AnalysisHistoryItem,
   AnalysisResult,
   ApiResponse,
+  AuthSession,
+  AuthUser,
+  DocumentCategory,
   DocumentItem,
   ConversationItem,
   ChatMessage,
 } from '../types';
+
+const AUTH_TOKEN_KEY = 'smartprep.auth.token';
+const AUTH_USER_KEY = 'smartprep.auth.user';
+
+export function getAuthToken(): string | null {
+  try {
+    return localStorage.getItem(AUTH_TOKEN_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function getStoredUser(): AuthUser | null {
+  try {
+    const raw = localStorage.getItem(AUTH_USER_KEY);
+    return raw ? (JSON.parse(raw) as AuthUser) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function setAuthSession(session: AuthSession): void {
+  try {
+    localStorage.setItem(AUTH_TOKEN_KEY, session.token);
+    localStorage.setItem(AUTH_USER_KEY, JSON.stringify(session.user));
+  } catch {
+    // localStorage can be unavailable in privacy mode; the in-memory
+    // Authorization header still works for the current page session.
+  }
+}
+
+export function clearAuthSession(): void {
+  try {
+    localStorage.removeItem(AUTH_TOKEN_KEY);
+    localStorage.removeItem(AUTH_USER_KEY);
+  } catch {
+    // ignore
+  }
+}
 
 const client = axios.create({
   baseURL: import.meta.env.VITE_API_URL || '',
   timeout: 180000,
 });
 
+client.interceptors.request.use((requestConfig) => {
+  const token = getAuthToken();
+  if (token) {
+    requestConfig.headers = requestConfig.headers || {};
+    requestConfig.headers.Authorization = `Bearer ${token}`;
+  }
+  return requestConfig;
+});
+
 client.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (axios.isAxiosError(error) && error.response?.data?.error?.message) {
-      return Promise.reject(new Error(error.response.data.error.message));
+    if (axios.isAxiosError(error)) {
+      if (error.response?.status === 401 && !String(error.config?.url || '').includes('/api/auth/')) {
+        clearAuthSession();
+        window.dispatchEvent(new CustomEvent('smartprep:unauthorized'));
+      }
+      if (error.response?.data?.error?.message) {
+        return Promise.reject(new Error(error.response.data.error.message));
+      }
     }
     return Promise.reject(error);
   }
 );
+
+// Auth API
+export async function registerApi(params: {
+  email: string;
+  password: string;
+  name?: string;
+}): Promise<AuthSession> {
+  const res = await client.post<ApiResponse<AuthSession>>('/api/auth/register', params);
+  if (!res.data.success) throw new Error(res.data.error?.message || 'Registration failed.');
+  return res.data.data;
+}
+
+export async function loginApi(params: { email: string; password: string }): Promise<AuthSession> {
+  const res = await client.post<ApiResponse<AuthSession>>('/api/auth/login', params);
+  if (!res.data.success) throw new Error(res.data.error?.message || 'Login failed.');
+  return res.data.data;
+}
+
+export async function fetchMeApi(): Promise<AuthUser> {
+  const res = await client.get<ApiResponse<{ user: AuthUser }>>('/api/auth/me');
+  if (!res.data.success) throw new Error(res.data.error?.message || 'Could not load profile.');
+  return res.data.data.user;
+}
 
 export interface UploadAnalysisParams {
   files?: File[];
@@ -69,14 +150,30 @@ export async function uploadAndAnalyze({
   return res.data.data;
 }
 
+export async function fetchAnalysisHistoryApi(): Promise<AnalysisHistoryItem[]> {
+  const res = await client.get<ApiResponse<{ results: AnalysisHistoryItem[] }>>('/api/analysis');
+  if (!res.data.success) throw new Error(res.data.error?.message || 'Failed to load analysis history.');
+  return res.data.data.results;
+}
+
+export async function fetchAnalysisByIdApi(id: string): Promise<AnalysisResult> {
+  const res = await client.get<ApiResponse<AnalysisResult>>(`/api/analysis/${id}`);
+  if (!res.data.success) throw new Error(res.data.error?.message || 'Failed to load analysis.');
+  return res.data.data;
+}
+
 // Document Management API
 export async function fetchDocuments(): Promise<DocumentItem[]> {
   const res = await client.get<ApiResponse<{ documents: DocumentItem[] }>>('/api/documents');
   return res.data.data.documents;
 }
 
-export async function uploadDocumentsApi(files: File[]): Promise<DocumentItem[]> {
+export async function uploadDocumentsApi(
+  files: File[],
+  category: DocumentCategory = 'other'
+): Promise<DocumentItem[]> {
   const formData = new FormData();
+  formData.append('category', category);
   files.forEach((f) => formData.append('files', f));
 
   const res = await client.post<ApiResponse<{ documents: DocumentItem[] }>>('/api/documents/upload', formData, {
@@ -141,9 +238,14 @@ export async function sendChatMessageStreamApi(params: {
   onError: (err: Error) => void;
 }): Promise<void> {
   try {
-    const response = await fetch('/api/chat/stream', {
+    const token = getAuthToken();
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (token) headers.Authorization = `Bearer ${token}`;
+
+    const apiBase = import.meta.env.VITE_API_URL || '';
+    const response = await fetch(`${apiBase}/api/chat/stream`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify({
         conversationId: params.conversationId,
         query: params.query,
@@ -153,7 +255,18 @@ export async function sendChatMessageStreamApi(params: {
     });
 
     if (!response.ok || !response.body) {
-      throw new Error(`HTTP ${response.status}: Streaming connection failed.`);
+      if (response.status === 401) {
+        clearAuthSession();
+        window.dispatchEvent(new CustomEvent('smartprep:unauthorized'));
+      }
+      let message = `HTTP ${response.status}: Streaming connection failed.`;
+      try {
+        const body = await response.json();
+        if (body?.error?.message) message = body.error.message;
+      } catch {
+        // response was not JSON
+      }
+      throw new Error(message);
     }
 
     const reader = response.body.getReader();

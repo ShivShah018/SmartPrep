@@ -5,6 +5,7 @@ import DocumentsView from './components/DocumentsView';
 import DashboardView from './components/DashboardView';
 import UploadView from './components/UploadView';
 import FocusAudioPlayer from './components/FocusAudioPlayer';
+import AuthView from './components/AuthView';
 import { classifyQueryClient } from './utils/router';
 import {
   fetchDocuments,
@@ -15,8 +16,19 @@ import {
   sendChatMessageStreamApi,
   deleteConversationApi,
   uploadAndAnalyze,
+  fetchAnalysisHistoryApi,
+  fetchAnalysisByIdApi,
+  fetchMeApi,
+  getAuthToken,
+  getStoredUser,
+  clearAuthSession,
+  setAuthSession,
 } from './api/client';
 import type {
+  AnalysisHistoryItem,
+  AuthSession,
+  AuthUser,
+  DocumentCategory,
   DocumentItem,
   ConversationItem,
   ChatMessage,
@@ -26,7 +38,9 @@ import type {
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<'chat' | 'documents' | 'analysis'>('chat');
-  
+  const [user, setUser] = useState<AuthUser | null>(getStoredUser());
+  const [authChecking, setAuthChecking] = useState(Boolean(getAuthToken()));
+
   // Documents state
   const [documents, setDocuments] = useState<DocumentItem[]>([]);
   
@@ -40,12 +54,78 @@ export default function App() {
   const [analysisPhase, setAnalysisPhase] = useState<AnalysisPhase>('idle');
   const [analysisResult, setAnalysisResult] = useState<AnalysisResult | null>(null);
   const [analysisError, setAnalysisError] = useState<string | null>(null);
+  const [analysisHistory, setAnalysisHistory] = useState<AnalysisHistoryItem[]>([]);
 
-  // Initial Load: Documents & Conversations
+  // Validate any persisted token before showing the workspace, so an expired
+  // session never flashes private-looking UI or fires 401 requests.
   useEffect(() => {
+    const onUnauthorized = () => {
+      setUser(null);
+      setDocuments([]);
+      setConversations([]);
+      setMessages([]);
+      setActiveConversationId(null);
+      setAnalysisResult(null);
+      setAnalysisPhase('idle');
+      setAnalysisHistory([]);
+    };
+
+    window.addEventListener('smartprep:unauthorized', onUnauthorized);
+
+    const token = getAuthToken();
+    if (!token) {
+      setAuthChecking(false);
+      return () => window.removeEventListener('smartprep:unauthorized', onUnauthorized);
+    }
+
+    fetchMeApi()
+      .then((me) => {
+        setUser(me);
+        setAuthSession({ token, user: me });
+      })
+      .catch(() => {
+        clearAuthSession();
+        setUser(null);
+      })
+      .finally(() => setAuthChecking(false));
+
+    return () => window.removeEventListener('smartprep:unauthorized', onUnauthorized);
+  }, []);
+
+  // Load per-user data only after authentication.
+  useEffect(() => {
+    if (!user) return;
     loadDocuments();
     loadConversations();
-  }, []);
+    loadAnalysisHistory();
+  }, [user]);
+
+  const handleAuthenticated = (session: AuthSession) => {
+    setUser(session.user);
+  };
+
+  const handleLogout = () => {
+    clearAuthSession();
+    setUser(null);
+    setDocuments([]);
+    setConversations([]);
+    setMessages([]);
+    setActiveConversationId(null);
+    setAnalysisResult(null);
+    setAnalysisPhase('idle');
+    setAnalysisError(null);
+    setAnalysisHistory([]);
+    setActiveTab('chat');
+  };
+
+  const loadAnalysisHistory = async () => {
+    try {
+      const history = await fetchAnalysisHistoryApi();
+      setAnalysisHistory(history);
+    } catch (err) {
+      console.error('Failed to load analysis history:', err);
+    }
+  };
 
   const loadDocuments = async () => {
     try {
@@ -95,8 +175,8 @@ export default function App() {
     }
   };
 
-  const handleUploadDocuments = async (files: File[]) => {
-    await uploadDocumentsApi(files);
+  const handleUploadDocuments = async (files: File[], category: DocumentCategory = 'other') => {
+    await uploadDocumentsApi(files, category);
     await loadDocuments();
   };
 
@@ -214,8 +294,22 @@ export default function App() {
       });
       setAnalysisResult(data);
       setAnalysisPhase('done');
+      await loadAnalysisHistory();
     } catch (err) {
       setAnalysisError(err instanceof Error ? err.message : 'Something went wrong during analysis.');
+      setAnalysisPhase('error');
+    }
+  };
+
+  const handleOpenSavedAnalysis = async (id: string) => {
+    setAnalysisError(null);
+    setAnalysisPhase('analyzing');
+    try {
+      const data = await fetchAnalysisByIdApi(id);
+      setAnalysisResult(data);
+      setAnalysisPhase('done');
+    } catch (err) {
+      setAnalysisError(err instanceof Error ? err.message : 'Failed to load saved analysis.');
       setAnalysisPhase('error');
     }
   };
@@ -225,6 +319,21 @@ export default function App() {
     setAnalysisResult(null);
     setAnalysisError(null);
   };
+
+  if (authChecking) {
+    return (
+      <div className="auth-shell">
+        <div className="auth-card card" style={{ textAlign: 'center' }}>
+          <div className="brand-logo">🎓</div>
+          <p style={{ color: 'var(--text-muted)' }}>Checking your session…</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!user) {
+    return <AuthView onAuthenticated={handleAuthenticated} />;
+  }
 
   return (
     <div className="app-container">
@@ -237,6 +346,8 @@ export default function App() {
         onNewChat={handleNewChat}
         onDeleteConversation={handleDeleteConversation}
         documents={documents}
+        user={user}
+        onLogout={handleLogout}
       />
 
       <main className="main-content">
@@ -267,6 +378,8 @@ export default function App() {
                 error={analysisError}
                 onAnalyze={handleAnalyze}
                 onReset={resetAnalysis}
+                history={analysisHistory}
+                onSelectHistory={handleOpenSavedAnalysis}
               />
             )}
           </div>
