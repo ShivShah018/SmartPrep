@@ -48,15 +48,16 @@ async function runTest() {
     fileSize: buffer.length,
     totalPages: pages.length,
     totalChunks: chunksWithEmbeddings.length,
-  });
+  }, 'test-user');
   await db.saveChunks(chunksWithEmbeddings);
   console.log('5. Saved document and vector chunks to database.');
 
   // 6. Vector Retrieval Test
-  const query = 'Explain TCP congestion control or network layer protocols';
+  const query = 'Explain binary search tree and its operations';
   const retrieved = await retrieveRelevantChunks({
     query,
     documentIds: [docId],
+    userId: 'test-user',
     topK: 2,
     minRelevance: 0.1,
   });
@@ -67,17 +68,32 @@ async function runTest() {
     console.log(`       Excerpt: "${r.chunk.chunkText.slice(0, 100)}..."`);
   });
 
+  if (retrieved.length === 0) {
+    throw new Error('Retrieval returned no chunks for a query present in the document.');
+  }
+
   // 7. Grounded Answer Generation Test
   console.log('\n7. Generating Grounded RAG Answer...');
   const ragResult = await generateRAGAnswer({
     query,
     documentIds: [docId],
+    userId: 'test-user',
     mode: 'rag',
+    documentCount: 1,
   });
   console.log('\n--- RAG Answer Output ---');
   console.log(ragResult.answer);
   console.log('\n--- Sources Returned ---');
   console.dir(ragResult.sources, { depth: null });
+
+  if (!ragResult.answer || ragResult.sources.length === 0) {
+    throw new Error('Grounded RAG answer must contain text and at least one source.');
+  }
+  for (const source of ragResult.sources) {
+    if (!source.documentName || !source.pageNumber) {
+      throw new Error('Every source must include a document name and page number.');
+    }
+  }
 
   console.log('\n✅ PHASE 1 CORE RAG PIPELINE TEST COMPLETE - ALL VERIFICATIONS PASSED SUCCESSFULLY!');
 }

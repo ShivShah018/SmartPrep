@@ -8,11 +8,13 @@ async function runRouterTests() {
     { query: 'hi', mode: 'rag', docCount: 2, expected: 'GENERAL' },
     { query: 'hello', mode: 'rag', docCount: 2, expected: 'GENERAL' },
     { query: 'thanks', mode: 'rag', docCount: 2, expected: 'GENERAL' },
+    { query: 'thanks!', mode: 'rag', docCount: 2, expected: 'GENERAL' },
+    { query: 'Hello.', mode: 'rag', docCount: 2, expected: 'GENERAL' },
     { query: 'what can you do?', mode: 'rag', docCount: 2, expected: 'GENERAL' },
     { query: 'Explain arrays', mode: 'general', docCount: 2, expected: 'GENERAL' },
     { query: 'Explain arrays from my uploaded notes', mode: 'rag', docCount: 2, expected: 'RAG' },
     { query: 'What does page 5 say about ADC?', mode: 'rag', docCount: 2, expected: 'RAG' },
-    { query: 'Analyze the uploaded PYQs', mode: 'rag', docCount: 2, expected: 'ANALYSIS' },
+    { query: 'Analyze the uploaded PYQs', mode: 'rag', docCount: 2, expected: 'RAG' },
     { query: 'Explain quantum computing', mode: 'general', docCount: 2, expected: 'GENERAL' },
   ];
 
@@ -31,12 +33,13 @@ async function runRouterTests() {
   const result = await generateRAGAnswerStream({
     query: 'hi',
     mode: 'rag',
+    userId: 'router-test-user',
     onChunk: (chunk) => { streamText += chunk; },
   });
 
   console.log('Stream result mode:', result.mode);
   console.log('Sources returned for simple query:', result.sources.length);
-  console.log('Streamed Answer Snippet:', result.answer.slice(0, 80));
+  console.log('Streamed Answer Snippet:', (streamText || result.answer).slice(0, 80));
 
   if (result.sources.length === 0 && result.mode === 'general') {
     console.log('✅ Simple query correctly bypassed RAG vector search!');

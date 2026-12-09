@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import path from 'node:path';
 import { v4 as uuidv4 } from 'uuid';
 import { db } from '../config/database.js';
 import { extractPdfWithPages } from '../services/pdfExtractor.js';
