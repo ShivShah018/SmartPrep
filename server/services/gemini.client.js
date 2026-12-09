@@ -1,3 +1,4 @@
+import { GoogleGenerativeAI } from '@google/generative-ai';
 import { config } from '../config.js';
 import { AppError } from '../utils/errors.js';
 
@@ -198,4 +199,39 @@ export async function executeWithRetryAndFallback({
   }
 
   throw lastError || new Error('No Gemini model was available.');
+}
+
+/**
+ * Shared non-streaming / optional-JSON text generation helper used by
+ * Teach Me, Notes, Question Generator, and Flashcards.
+ */
+export async function generateTextWithFallback({
+  prompt,
+  temperature = 0.25,
+  maxOutputTokens = 2500,
+  responseMimeType = null,
+  primaryModel = config.geminiGenerationModel,
+} = {}) {
+  if (!config.geminiApiKey) {
+    throw new AppError('GEMINI_API_KEY is not configured on the server.', 500, 'GEMINI_UNCONFIGURED');
+  }
+  const genAI = new GoogleGenerativeAI(config.geminiApiKey);
+  const models = getGenerationModels(primaryModel);
+
+  try {
+    return await executeWithRetryAndFallback({
+      models,
+      runFn: async (modelName) => {
+        const generationConfig = { temperature, maxOutputTokens };
+        if (responseMimeType) generationConfig.responseMimeType = responseMimeType;
+        const model = genAI.getGenerativeModel({ model: modelName, generationConfig });
+        const result = await withTimeout(model.generateContent(prompt));
+        const text = result.response?.text?.() || '';
+        assertSafeAndNonEmptyResponse(result.response, text);
+        return text;
+      },
+    });
+  } catch (err) {
+    throw sanitizeGeminiError(err);
+  }
 }

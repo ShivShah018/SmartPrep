@@ -23,6 +23,12 @@ const EMPTY_DB = {
   conversations: [],
   messages: [],
   analysis_results: [],
+  learning_sessions: [],
+  generated_notes: [],
+  question_sets: [],
+  quiz_attempts: [],
+  flashcard_decks: [],
+  study_plans: [],
 };
 
 let fallbackDb = structuredClone(EMPTY_DB);
@@ -282,6 +288,126 @@ async function runMigrations(database) {
     await mysqlPool.query(
       `INSERT INTO schema_migrations (version, name) VALUES (?, ?)`,
       [2, 'foreign_keys_and_composite_indexes']
+    );
+  }
+
+  if (!applied.has(3)) {
+    await mysqlPool.query(`
+      CREATE TABLE IF NOT EXISTS learning_sessions (
+        id VARCHAR(64) PRIMARY KEY,
+        user_id VARCHAR(64) NOT NULL,
+        subject VARCHAR(160) DEFAULT '',
+        unit_name VARCHAR(200) DEFAULT '',
+        topic VARCHAR(200) NOT NULL,
+        level VARCHAR(32) DEFAULT 'intermediate',
+        messages JSON NOT NULL,
+        sources JSON NOT NULL,
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_learn_user_created (user_id, created_at),
+        CONSTRAINT fk_learn_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE ON UPDATE CASCADE
+      );
+    `);
+
+    await mysqlPool.query(`
+      CREATE TABLE IF NOT EXISTS generated_notes (
+        id VARCHAR(64) PRIMARY KEY,
+        user_id VARCHAR(64) NOT NULL,
+        subject VARCHAR(160) DEFAULT '',
+        unit_name VARCHAR(200) DEFAULT '',
+        topic VARCHAR(200) NOT NULL,
+        mode VARCHAR(40) NOT NULL,
+        title VARCHAR(255) NOT NULL,
+        content LONGTEXT NOT NULL,
+        sources JSON NOT NULL,
+        source_hash VARCHAR(64) NOT NULL,
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_notes_user_created (user_id, created_at),
+        INDEX idx_notes_dedup (user_id, source_hash),
+        CONSTRAINT fk_notes_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE ON UPDATE CASCADE
+      );
+    `);
+
+    await mysqlPool.query(`
+      CREATE TABLE IF NOT EXISTS question_sets (
+        id VARCHAR(64) PRIMARY KEY,
+        user_id VARCHAR(64) NOT NULL,
+        subject VARCHAR(160) DEFAULT '',
+        unit_name VARCHAR(200) DEFAULT '',
+        topic VARCHAR(200) NOT NULL,
+        difficulty VARCHAR(24) DEFAULT 'mixed',
+        question_type VARCHAR(32) DEFAULT 'mixed',
+        source_type VARCHAR(32) DEFAULT 'syllabus',
+        questions JSON NOT NULL,
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_qsets_user_created (user_id, created_at),
+        CONSTRAINT fk_qsets_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE ON UPDATE CASCADE
+      );
+    `);
+
+    await mysqlPool.query(`
+      CREATE TABLE IF NOT EXISTS quiz_attempts (
+        id VARCHAR(64) PRIMARY KEY,
+        user_id VARCHAR(64) NOT NULL,
+        question_set_id VARCHAR(64) DEFAULT NULL,
+        mode VARCHAR(16) DEFAULT 'quiz',
+        subject VARCHAR(160) DEFAULT '',
+        title VARCHAR(255) NOT NULL,
+        questions JSON NOT NULL,
+        answers JSON NOT NULL,
+        marked_for_review JSON NOT NULL,
+        duration_seconds INT DEFAULT 0,
+        started_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        expires_at DATETIME DEFAULT NULL,
+        submitted_at DATETIME DEFAULT NULL,
+        status VARCHAR(24) DEFAULT 'in_progress',
+        score DOUBLE DEFAULT 0,
+        total_marks DOUBLE DEFAULT 0,
+        accuracy DOUBLE DEFAULT 0,
+        topic_breakdown JSON NOT NULL,
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_attempts_user_created (user_id, created_at),
+        CONSTRAINT fk_attempts_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE ON UPDATE CASCADE,
+        CONSTRAINT fk_attempts_qset FOREIGN KEY (question_set_id) REFERENCES question_sets(id) ON DELETE SET NULL ON UPDATE CASCADE
+      );
+    `);
+
+    await mysqlPool.query(`
+      CREATE TABLE IF NOT EXISTS flashcard_decks (
+        id VARCHAR(64) PRIMARY KEY,
+        user_id VARCHAR(64) NOT NULL,
+        subject VARCHAR(160) DEFAULT '',
+        unit_name VARCHAR(200) DEFAULT '',
+        topic VARCHAR(200) NOT NULL,
+        title VARCHAR(255) NOT NULL,
+        cards JSON NOT NULL,
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_decks_user_created (user_id, created_at),
+        CONSTRAINT fk_decks_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE ON UPDATE CASCADE
+      );
+    `);
+
+    await mysqlPool.query(`
+      CREATE TABLE IF NOT EXISTS study_plans (
+        id VARCHAR(64) PRIMARY KEY,
+        user_id VARCHAR(64) NOT NULL,
+        subject VARCHAR(160) DEFAULT '',
+        exam_date VARCHAR(32) NOT NULL,
+        daily_hours DOUBLE NOT NULL,
+        session_minutes INT DEFAULT 45,
+        tasks JSON NOT NULL,
+        unscheduled_topics JSON NOT NULL,
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_plans_user_created (user_id, created_at),
+        CONSTRAINT fk_plans_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE ON UPDATE CASCADE
+      );
+    `);
+
+    await mysqlPool.query(
+      `INSERT INTO schema_migrations (version, name) VALUES (?, ?)`,
+      [3, 'v1_learning_assessment_planning_tables']
     );
   }
 }
@@ -813,5 +939,415 @@ export const db = {
       if (result.user_id === 'default-user') result.user_id = userId;
     }
     await saveFallbackDb();
+  },
+
+  // Learning Sessions (Teach Me)
+  async saveLearningSession(session, userId) {
+    if (!userId) throw new Error('saveLearningSession requires a userId');
+    const now = new Date().toISOString();
+    if (isMysqlActive) {
+      await mysqlPool.query(
+        `INSERT INTO learning_sessions (id, user_id, subject, unit_name, topic, level, messages, sources)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+         ON DUPLICATE KEY UPDATE messages = VALUES(messages), sources = VALUES(sources), level = VALUES(level), updated_at = CURRENT_TIMESTAMP`,
+        [
+          session.id,
+          userId,
+          session.subject || '',
+          session.unitName || '',
+          session.topic,
+          session.level || 'intermediate',
+          JSON.stringify(session.messages || []),
+          JSON.stringify(session.sources || []),
+        ]
+      );
+    } else {
+      const idx = fallbackDb.learning_sessions.findIndex((s) => s.id === session.id && s.userId === userId);
+      const record = { ...session, userId, updatedAt: now, createdAt: session.createdAt || now };
+      if (idx >= 0) fallbackDb.learning_sessions[idx] = record;
+      else fallbackDb.learning_sessions.unshift(record);
+      await saveFallbackDb();
+    }
+    return session;
+  },
+
+  async getLearningSessions(userId) {
+    if (!userId) throw new Error('getLearningSessions requires a userId');
+    if (isMysqlActive) {
+      const [rows] = await mysqlPool.query(
+        `SELECT * FROM learning_sessions WHERE user_id = ? ORDER BY updated_at DESC`,
+        [userId]
+      );
+      return rows.map((r) => ({
+        id: r.id,
+        subject: r.subject,
+        unitName: r.unit_name,
+        topic: r.topic,
+        level: r.level,
+        messages: typeof r.messages === 'string' ? JSON.parse(r.messages) : r.messages,
+        sources: typeof r.sources === 'string' ? JSON.parse(r.sources) : r.sources,
+        createdAt: r.created_at,
+        updatedAt: r.updated_at,
+      }));
+    }
+    return fallbackDb.learning_sessions.filter((s) => s.userId === userId);
+  },
+
+  async getLearningSession(id, userId) {
+    const all = await db.getLearningSessions(userId);
+    return all.find((s) => s.id === id) || null;
+  },
+
+  async deleteLearningSession(id, userId) {
+    if (!userId) throw new Error('deleteLearningSession requires a userId');
+    if (isMysqlActive) {
+      const [res] = await mysqlPool.query(`DELETE FROM learning_sessions WHERE id = ? AND user_id = ?`, [id, userId]);
+      return res.affectedRows > 0;
+    }
+    const before = fallbackDb.learning_sessions.length;
+    fallbackDb.learning_sessions = fallbackDb.learning_sessions.filter((s) => !(s.id === id && s.userId === userId));
+    if (fallbackDb.learning_sessions.length === before) return false;
+    await saveFallbackDb();
+    return true;
+  },
+
+  // Generated Notes
+  async saveGeneratedNote(note, userId) {
+    if (!userId) throw new Error('saveGeneratedNote requires a userId');
+    const now = new Date().toISOString();
+    if (isMysqlActive) {
+      await mysqlPool.query(
+        `INSERT INTO generated_notes (id, user_id, subject, unit_name, topic, mode, title, content, sources, source_hash)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON DUPLICATE KEY UPDATE title = VALUES(title), content = VALUES(content), sources = VALUES(sources), updated_at = CURRENT_TIMESTAMP`,
+        [
+          note.id,
+          userId,
+          note.subject || '',
+          note.unitName || '',
+          note.topic,
+          note.mode,
+          note.title,
+          note.content,
+          JSON.stringify(note.sources || []),
+          note.sourceHash,
+        ]
+      );
+    } else {
+      const idx = fallbackDb.generated_notes.findIndex((n) => n.id === note.id && n.userId === userId);
+      const record = { ...note, userId, createdAt: note.createdAt || now, updatedAt: now };
+      if (idx >= 0) fallbackDb.generated_notes[idx] = record;
+      else fallbackDb.generated_notes.unshift(record);
+      await saveFallbackDb();
+    }
+    return note;
+  },
+
+  async getGeneratedNotes(userId) {
+    if (!userId) throw new Error('getGeneratedNotes requires a userId');
+    if (isMysqlActive) {
+      const [rows] = await mysqlPool.query(
+        `SELECT * FROM generated_notes WHERE user_id = ? ORDER BY updated_at DESC`,
+        [userId]
+      );
+      return rows.map((r) => ({
+        id: r.id,
+        subject: r.subject,
+        unitName: r.unit_name,
+        topic: r.topic,
+        mode: r.mode,
+        title: r.title,
+        content: r.content,
+        sources: typeof r.sources === 'string' ? JSON.parse(r.sources) : r.sources,
+        sourceHash: r.source_hash,
+        createdAt: r.created_at,
+        updatedAt: r.updated_at,
+      }));
+    }
+    return fallbackDb.generated_notes.filter((n) => n.userId === userId);
+  },
+
+  async findNoteByHash(sourceHash, userId) {
+    const notes = await db.getGeneratedNotes(userId);
+    return notes.find((n) => n.sourceHash === sourceHash) || null;
+  },
+
+  async renameGeneratedNote(id, title, userId) {
+    if (!userId) throw new Error('renameGeneratedNote requires a userId');
+    if (isMysqlActive) {
+      const [res] = await mysqlPool.query(
+        `UPDATE generated_notes SET title = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND user_id = ?`,
+        [title, id, userId]
+      );
+      return res.affectedRows > 0;
+    }
+    const note = fallbackDb.generated_notes.find((n) => n.id === id && n.userId === userId);
+    if (!note) return false;
+    note.title = title;
+    note.updatedAt = new Date().toISOString();
+    await saveFallbackDb();
+    return true;
+  },
+
+  async deleteGeneratedNote(id, userId) {
+    if (!userId) throw new Error('deleteGeneratedNote requires a userId');
+    if (isMysqlActive) {
+      const [res] = await mysqlPool.query(`DELETE FROM generated_notes WHERE id = ? AND user_id = ?`, [id, userId]);
+      return res.affectedRows > 0;
+    }
+    const before = fallbackDb.generated_notes.length;
+    fallbackDb.generated_notes = fallbackDb.generated_notes.filter((n) => !(n.id === id && n.userId === userId));
+    if (fallbackDb.generated_notes.length === before) return false;
+    await saveFallbackDb();
+    return true;
+  },
+
+  // Question Sets
+  async saveQuestionSet(qset, userId) {
+    if (!userId) throw new Error('saveQuestionSet requires a userId');
+    const now = new Date().toISOString();
+    if (isMysqlActive) {
+      await mysqlPool.query(
+        `INSERT INTO question_sets (id, user_id, subject, unit_name, topic, difficulty, question_type, source_type, questions)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          qset.id,
+          userId,
+          qset.subject || '',
+          qset.unitName || '',
+          qset.topic,
+          qset.difficulty || 'mixed',
+          qset.questionType || 'mixed',
+          qset.sourceType || 'syllabus',
+          JSON.stringify(qset.questions || []),
+        ]
+      );
+    } else {
+      fallbackDb.question_sets.unshift({ ...qset, userId, createdAt: qset.createdAt || now });
+      await saveFallbackDb();
+    }
+    return qset;
+  },
+
+  async getQuestionSets(userId) {
+    if (!userId) throw new Error('getQuestionSets requires a userId');
+    if (isMysqlActive) {
+      const [rows] = await mysqlPool.query(
+        `SELECT * FROM question_sets WHERE user_id = ? ORDER BY created_at DESC`,
+        [userId]
+      );
+      return rows.map((r) => ({
+        id: r.id,
+        subject: r.subject,
+        unitName: r.unit_name,
+        topic: r.topic,
+        difficulty: r.difficulty,
+        questionType: r.question_type,
+        sourceType: r.source_type,
+        questions: typeof r.questions === 'string' ? JSON.parse(r.questions) : r.questions,
+        createdAt: r.created_at,
+      }));
+    }
+    return fallbackDb.question_sets.filter((q) => q.userId === userId);
+  },
+
+  async getQuestionSet(id, userId) {
+    const sets = await db.getQuestionSets(userId);
+    return sets.find((s) => s.id === id) || null;
+  },
+
+  // Quiz & Mock Exam Attempts
+  async saveQuizAttempt(attempt, userId) {
+    if (!userId) throw new Error('saveQuizAttempt requires a userId');
+    const now = new Date().toISOString();
+    if (isMysqlActive) {
+      await mysqlPool.query(
+        `INSERT INTO quiz_attempts
+           (id, user_id, question_set_id, mode, subject, title, questions, answers, marked_for_review, duration_seconds, started_at, expires_at, submitted_at, status, score, total_marks, accuracy, topic_breakdown)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON DUPLICATE KEY UPDATE
+           answers = VALUES(answers), marked_for_review = VALUES(marked_for_review), submitted_at = VALUES(submitted_at),
+           status = VALUES(status), score = VALUES(score), total_marks = VALUES(total_marks), accuracy = VALUES(accuracy), topic_breakdown = VALUES(topic_breakdown)`,
+        [
+          attempt.id,
+          userId,
+          attempt.questionSetId || null,
+          attempt.mode || 'quiz',
+          attempt.subject || '',
+          attempt.title,
+          JSON.stringify(attempt.questions || []),
+          JSON.stringify(attempt.answers || {}),
+          JSON.stringify(attempt.markedForReview || []),
+          attempt.durationSeconds || 0,
+          attempt.startedAt ? new Date(attempt.startedAt) : new Date(),
+          attempt.expiresAt ? new Date(attempt.expiresAt) : null,
+          attempt.submittedAt ? new Date(attempt.submittedAt) : null,
+          attempt.status || 'in_progress',
+          attempt.score || 0,
+          attempt.totalMarks || 0,
+          attempt.accuracy || 0,
+          JSON.stringify(attempt.topicBreakdown || {}),
+        ]
+      );
+    } else {
+      const idx = fallbackDb.quiz_attempts.findIndex((a) => a.id === attempt.id && a.userId === userId);
+      const record = { ...attempt, userId, createdAt: attempt.createdAt || now };
+      if (idx >= 0) fallbackDb.quiz_attempts[idx] = record;
+      else fallbackDb.quiz_attempts.unshift(record);
+      await saveFallbackDb();
+    }
+    return attempt;
+  },
+
+  async getQuizAttempts(userId) {
+    if (!userId) throw new Error('getQuizAttempts requires a userId');
+    if (isMysqlActive) {
+      const [rows] = await mysqlPool.query(
+        `SELECT * FROM quiz_attempts WHERE user_id = ? ORDER BY created_at DESC`,
+        [userId]
+      );
+      return rows.map((r) => ({
+        id: r.id,
+        questionSetId: r.question_set_id,
+        mode: r.mode,
+        subject: r.subject,
+        title: r.title,
+        questions: typeof r.questions === 'string' ? JSON.parse(r.questions) : r.questions,
+        answers: typeof r.answers === 'string' ? JSON.parse(r.answers) : r.answers,
+        markedForReview: typeof r.marked_for_review === 'string' ? JSON.parse(r.marked_for_review) : r.marked_for_review,
+        durationSeconds: r.duration_seconds,
+        startedAt: r.started_at,
+        expiresAt: r.expires_at,
+        submittedAt: r.submitted_at,
+        status: r.status,
+        score: r.score,
+        totalMarks: r.total_marks,
+        accuracy: r.accuracy,
+        topicBreakdown: typeof r.topic_breakdown === 'string' ? JSON.parse(r.topic_breakdown) : r.topic_breakdown,
+        createdAt: r.created_at,
+      }));
+    }
+    return fallbackDb.quiz_attempts.filter((a) => a.userId === userId);
+  },
+
+  async getQuizAttempt(id, userId) {
+    const attempts = await db.getQuizAttempts(userId);
+    return attempts.find((a) => a.id === id) || null;
+  },
+
+  // Flashcard Decks
+  async saveFlashcardDeck(deck, userId) {
+    if (!userId) throw new Error('saveFlashcardDeck requires a userId');
+    const now = new Date().toISOString();
+    if (isMysqlActive) {
+      await mysqlPool.query(
+        `INSERT INTO flashcard_decks (id, user_id, subject, unit_name, topic, title, cards)
+         VALUES (?, ?, ?, ?, ?, ?, ?)
+         ON DUPLICATE KEY UPDATE cards = VALUES(cards), title = VALUES(title)`,
+        [deck.id, userId, deck.subject || '', deck.unitName || '', deck.topic, deck.title, JSON.stringify(deck.cards || [])]
+      );
+    } else {
+      const idx = fallbackDb.flashcard_decks.findIndex((d) => d.id === deck.id && d.userId === userId);
+      const record = { ...deck, userId, createdAt: deck.createdAt || now };
+      if (idx >= 0) fallbackDb.flashcard_decks[idx] = record;
+      else fallbackDb.flashcard_decks.unshift(record);
+      await saveFallbackDb();
+    }
+    return deck;
+  },
+
+  async getFlashcardDecks(userId) {
+    if (!userId) throw new Error('getFlashcardDecks requires a userId');
+    if (isMysqlActive) {
+      const [rows] = await mysqlPool.query(
+        `SELECT * FROM flashcard_decks WHERE user_id = ? ORDER BY created_at DESC`,
+        [userId]
+      );
+      return rows.map((r) => ({
+        id: r.id,
+        subject: r.subject,
+        unitName: r.unit_name,
+        topic: r.topic,
+        title: r.title,
+        cards: typeof r.cards === 'string' ? JSON.parse(r.cards) : r.cards,
+        createdAt: r.created_at,
+      }));
+    }
+    return fallbackDb.flashcard_decks.filter((d) => d.userId === userId);
+  },
+
+  async getFlashcardDeck(id, userId) {
+    const decks = await db.getFlashcardDecks(userId);
+    return decks.find((d) => d.id === id) || null;
+  },
+
+  async deleteFlashcardDeck(id, userId) {
+    if (!userId) throw new Error('deleteFlashcardDeck requires a userId');
+    if (isMysqlActive) {
+      const [res] = await mysqlPool.query(`DELETE FROM flashcard_decks WHERE id = ? AND user_id = ?`, [id, userId]);
+      return res.affectedRows > 0;
+    }
+    const before = fallbackDb.flashcard_decks.length;
+    fallbackDb.flashcard_decks = fallbackDb.flashcard_decks.filter((d) => !(d.id === id && d.userId === userId));
+    if (fallbackDb.flashcard_decks.length === before) return false;
+    await saveFallbackDb();
+    return true;
+  },
+
+  // Study Plans
+  async saveStudyPlan(plan, userId) {
+    if (!userId) throw new Error('saveStudyPlan requires a userId');
+    const now = new Date().toISOString();
+    if (isMysqlActive) {
+      await mysqlPool.query(
+        `INSERT INTO study_plans (id, user_id, subject, exam_date, daily_hours, session_minutes, tasks, unscheduled_topics)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+         ON DUPLICATE KEY UPDATE tasks = VALUES(tasks), unscheduled_topics = VALUES(unscheduled_topics), daily_hours = VALUES(daily_hours), updated_at = CURRENT_TIMESTAMP`,
+        [
+          plan.id,
+          userId,
+          plan.subject || '',
+          plan.examDate,
+          plan.dailyHours,
+          plan.sessionMinutes || 45,
+          JSON.stringify(plan.tasks || []),
+          JSON.stringify(plan.unscheduledTopics || []),
+        ]
+      );
+    } else {
+      const idx = fallbackDb.study_plans.findIndex((p) => p.id === plan.id && p.userId === userId);
+      const record = { ...plan, userId, createdAt: plan.createdAt || now, updatedAt: now };
+      if (idx >= 0) fallbackDb.study_plans[idx] = record;
+      else fallbackDb.study_plans.unshift(record);
+      await saveFallbackDb();
+    }
+    return plan;
+  },
+
+  async getStudyPlans(userId) {
+    if (!userId) throw new Error('getStudyPlans requires a userId');
+    if (isMysqlActive) {
+      const [rows] = await mysqlPool.query(
+        `SELECT * FROM study_plans WHERE user_id = ? ORDER BY updated_at DESC`,
+        [userId]
+      );
+      return rows.map((r) => ({
+        id: r.id,
+        subject: r.subject,
+        examDate: r.exam_date,
+        dailyHours: r.daily_hours,
+        sessionMinutes: r.session_minutes,
+        tasks: typeof r.tasks === 'string' ? JSON.parse(r.tasks) : r.tasks,
+        unscheduledTopics: typeof r.unscheduled_topics === 'string' ? JSON.parse(r.unscheduled_topics) : r.unscheduled_topics,
+        createdAt: r.created_at,
+        updatedAt: r.updated_at,
+      }));
+    }
+    return fallbackDb.study_plans.filter((p) => p.userId === userId);
+  },
+
+  async getStudyPlan(id, userId) {
+    const plans = await db.getStudyPlans(userId);
+    return plans.find((p) => p.id === id) || null;
   },
 };

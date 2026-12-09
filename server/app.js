@@ -5,6 +5,8 @@ import analysisRoutes from './routes/analysis.routes.js';
 import authRoutes from './routes/auth.routes.js';
 import documentRoutes from './routes/documents.routes.js';
 import chatRoutes from './routes/chat.routes.js';
+import studyRoutes from './routes/study.routes.js';
+import assessmentRoutes from './routes/assessment.routes.js';
 import { notFound, errorHandler } from './utils/errors.js';
 import { requireAuth } from './middleware/auth.js';
 import { requestLogger, securityHeaders } from './middleware/security.js';
@@ -60,6 +62,8 @@ app.use('/api/auth', authRoutes);
 app.use('/api', requireAuth, analysisRoutes);
 app.use('/api/documents', requireAuth, documentRoutes);
 app.use('/api/chat', requireAuth, chatRoutes);
+app.use('/api/study', requireAuth, studyRoutes);
+app.use('/api/assessment', requireAuth, assessmentRoutes);
 
 app.use(notFound);
 app.use(errorHandler);
