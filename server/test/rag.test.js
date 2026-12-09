@@ -3,7 +3,7 @@ import fs from 'fs';
 import { extractTextWithPages } from '../services/extraction.service.js';
 import { chunkDocumentPages } from '../services/chunker.service.js';
 import { generateEmbedding } from '../services/embedding.service.js';
-import { db, initDatabase } from '../config/database.js';
+import { db, initDatabase, closeDatabase } from '../config/database.js';
 import { retrieveRelevantChunks } from '../services/retrieval.service.js';
 import { generateRAGAnswer } from '../services/rag.service.js';
 import { v4 as uuidv4 } from 'uuid';
@@ -14,6 +14,16 @@ async function runTest() {
   // 1. Database Init
   await initDatabase();
   console.log('1. Database initialized.');
+
+  try {
+    if (!(await db.getUserById('test-user'))) {
+      await db.createUser({
+        id: 'test-user',
+        email: 'rag-test@smartprep.invalid',
+        name: 'RAG Test',
+        passwordHash: 'test-only-hash',
+      });
+    }
 
   // 2. Extract text with page metadata from sample paper
   const samplePath = path.resolve('../samples/CS301-2022.txt');
@@ -96,6 +106,9 @@ async function runTest() {
   }
 
   console.log('\n✅ PHASE 1 CORE RAG PIPELINE TEST COMPLETE - ALL VERIFICATIONS PASSED SUCCESSFULLY!');
+  } finally {
+    await closeDatabase();
+  }
 }
 
 runTest().catch((err) => {

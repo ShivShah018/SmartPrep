@@ -40,10 +40,10 @@ run(
     'test/rag.eval.test.js',
     'test/gemini.hardening.test.js',
     'test/v1.modules.test.js',
-    'test/mysql.integration.test.js',
     'test/e2e.test.mjs',
   ],
-  'Analysis engine, retrieval, RAG eval, hardening, V1.0 modules, MySQL & authenticated API suite'
+  'Analysis engine, retrieval, RAG eval, hardening, V1.0 modules & authenticated API suite'
 );
+run(['--test', 'test/mysql.integration.test.js'], 'MySQL 8 integration suite');
 
 console.log('\n✅ All backend test suites passed.');
