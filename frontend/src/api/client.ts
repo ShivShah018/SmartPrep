@@ -9,6 +9,14 @@ import type {
   DocumentItem,
   ConversationItem,
   ChatMessage,
+  LearningSession,
+  GeneratedNote,
+  NoteMode,
+  QuestionSet,
+  QuizAttempt,
+  FlashcardDeck,
+  StudyPlan,
+  StudentAnalytics,
 } from '../types';
 
 const AUTH_TOKEN_KEY = 'smartprep.auth.token';
@@ -310,4 +318,157 @@ export async function sendChatMessageStreamApi(params: {
   } catch (err) {
     params.onError(err instanceof Error ? err : new Error('Stream error.'));
   }
+}
+
+// Teach Me API
+export async function runTeachApi(params: {
+  sessionId?: string | null;
+  subject?: string;
+  unitName?: string;
+  topic: string;
+  level?: 'beginner' | 'intermediate' | 'advanced';
+  followUp?: string;
+}): Promise<LearningSession> {
+  const res = await client.post<ApiResponse<{ session: LearningSession }>>('/api/study/teach', params);
+  return res.data.data.session;
+}
+
+export async function fetchTeachSessionsApi(): Promise<LearningSession[]> {
+  const res = await client.get<ApiResponse<{ sessions: LearningSession[] }>>('/api/study/teach');
+  return res.data.data.sessions;
+}
+
+export async function deleteTeachSessionApi(id: string): Promise<void> {
+  await client.delete(`/api/study/teach/${id}`);
+}
+
+// AI Notes API
+export async function generateNoteApi(params: {
+  subject?: string;
+  unitName?: string;
+  topic: string;
+  mode?: NoteMode;
+  forceRegenerate?: boolean;
+}): Promise<GeneratedNote> {
+  const res = await client.post<ApiResponse<{ note: GeneratedNote }>>('/api/study/notes', params);
+  return res.data.data.note;
+}
+
+export async function fetchNotesApi(): Promise<GeneratedNote[]> {
+  const res = await client.get<ApiResponse<{ notes: GeneratedNote[] }>>('/api/study/notes');
+  return res.data.data.notes;
+}
+
+export async function renameNoteApi(id: string, title: string): Promise<void> {
+  await client.patch(`/api/study/notes/${id}`, { title });
+}
+
+export async function deleteNoteApi(id: string): Promise<void> {
+  await client.delete(`/api/study/notes/${id}`);
+}
+
+// Flashcards API
+export async function generateFlashcardsApi(params: {
+  subject?: string;
+  unitName?: string;
+  topic: string;
+  count?: number;
+}): Promise<FlashcardDeck> {
+  const res = await client.post<ApiResponse<{ deck: FlashcardDeck }>>('/api/study/flashcards', params);
+  return res.data.data.deck;
+}
+
+export async function fetchFlashcardsApi(): Promise<FlashcardDeck[]> {
+  const res = await client.get<ApiResponse<{ decks: FlashcardDeck[] }>>('/api/study/flashcards');
+  return res.data.data.decks;
+}
+
+export async function reviewFlashcardApi(deckId: string, cardId: string, rating: 'easy' | 'medium' | 'hard'): Promise<FlashcardDeck> {
+  const res = await client.post<ApiResponse<{ deck: FlashcardDeck }>>(`/api/study/flashcards/${deckId}/review`, { cardId, rating });
+  return res.data.data.deck;
+}
+
+export async function deleteFlashcardDeckApi(id: string): Promise<void> {
+  await client.delete(`/api/study/flashcards/${id}`);
+}
+
+// Questions, Quizzes & Mock Exams API
+export async function generateQuestionSetApi(params: {
+  subject?: string;
+  unitName?: string;
+  topic: string;
+  difficulty?: 'easy' | 'medium' | 'hard' | 'mixed';
+  questionType?: 'mcq' | 'true_false' | 'short_answer' | 'long_answer' | 'numerical' | 'mixed';
+  count?: number;
+}): Promise<QuestionSet> {
+  const res = await client.post<ApiResponse<{ questionSet: QuestionSet }>>('/api/assessment/questions/generate', params);
+  return res.data.data.questionSet;
+}
+
+export async function fetchQuestionSetsApi(): Promise<QuestionSet[]> {
+  const res = await client.get<ApiResponse<{ questionSets: QuestionSet[] }>>('/api/assessment/questions');
+  return res.data.data.questionSets;
+}
+
+export async function startAttemptApi(params: {
+  mode: 'quiz' | 'mock';
+  questionSetId?: string;
+  subject?: string;
+  topic?: string;
+  difficulty?: 'easy' | 'medium' | 'hard' | 'mixed';
+  questionType?: 'mcq' | 'true_false' | 'short_answer' | 'long_answer' | 'numerical' | 'mixed';
+  count?: number;
+  durationMinutes?: number;
+  incorrectOnlyFromAttemptId?: string;
+}): Promise<QuizAttempt> {
+  const res = await client.post<ApiResponse<{ attempt: QuizAttempt }>>('/api/assessment/attempts', params);
+  return res.data.data.attempt;
+}
+
+export async function fetchAttemptsApi(): Promise<QuizAttempt[]> {
+  const res = await client.get<ApiResponse<{ attempts: QuizAttempt[] }>>('/api/assessment/attempts');
+  return res.data.data.attempts;
+}
+
+export async function saveAttemptProgressApi(id: string, answers: Record<string, string>, markedForReview: string[]): Promise<QuizAttempt> {
+  const res = await client.patch<ApiResponse<{ attempt: QuizAttempt }>>(`/api/assessment/attempts/${id}/progress`, { answers, markedForReview });
+  return res.data.data.attempt;
+}
+
+export async function submitAttemptApi(id: string, answers: Record<string, string>): Promise<QuizAttempt> {
+  const res = await client.post<ApiResponse<{ attempt: QuizAttempt }>>(`/api/assessment/attempts/${id}/submit`, { answers });
+  return res.data.data.attempt;
+}
+
+// Study Planner API
+export async function createStudyPlanApi(params: {
+  subject?: string;
+  examDate: string;
+  dailyHours?: number;
+  sessionMinutes?: number;
+  topics?: string[];
+}): Promise<StudyPlan> {
+  const res = await client.post<ApiResponse<{ plan: StudyPlan }>>('/api/assessment/plans', params);
+  return res.data.data.plan;
+}
+
+export async function fetchStudyPlansApi(): Promise<StudyPlan[]> {
+  const res = await client.get<ApiResponse<{ plans: StudyPlan[] }>>('/api/assessment/plans');
+  return res.data.data.plans;
+}
+
+export async function toggleStudyTaskApi(planId: string, taskId: string, completed: boolean): Promise<StudyPlan> {
+  const res = await client.patch<ApiResponse<{ plan: StudyPlan }>>(`/api/assessment/plans/${planId}/tasks/${taskId}`, { completed });
+  return res.data.data.plan;
+}
+
+export async function reschedulePlanApi(planId: string, dailyHours?: number): Promise<StudyPlan> {
+  const res = await client.post<ApiResponse<{ plan: StudyPlan }>>(`/api/assessment/plans/${planId}/reschedule`, { dailyHours });
+  return res.data.data.plan;
+}
+
+// Performance Analytics API
+export async function fetchAnalyticsApi(): Promise<StudentAnalytics> {
+  const res = await client.get<ApiResponse<{ analytics: StudentAnalytics }>>('/api/assessment/analytics');
+  return res.data.data.analytics;
 }

@@ -1,9 +1,9 @@
 import React from 'react';
-import type { AuthUser, ConversationItem, DocumentItem } from '../types';
+import type { AppTab, AuthUser, ConversationItem, DocumentItem } from '../types';
 
 interface SidebarProps {
-  activeTab: 'chat' | 'documents' | 'analysis';
-  onSelectTab: (tab: 'chat' | 'documents' | 'analysis') => void;
+  activeTab: AppTab;
+  onSelectTab: (tab: AppTab) => void;
   conversations: ConversationItem[];
   activeConversationId: string | null;
   onSelectConversation: (id: string) => void;
@@ -13,6 +13,33 @@ interface SidebarProps {
   user: AuthUser;
   onLogout: () => void;
 }
+
+const NAV_GROUPS: Array<{ label: string; items: Array<{ tab: AppTab; icon: string; title: string; badge?: boolean }> }> = [
+  {
+    label: 'Intelligence',
+    items: [
+      { tab: 'documents', icon: '📚', title: 'Study Materials', badge: true },
+      { tab: 'analysis', icon: '📊', title: 'Course Analysis' },
+      { tab: 'analytics', icon: '📈', title: 'Performance Analytics' },
+    ],
+  },
+  {
+    label: 'Learn',
+    items: [
+      { tab: 'chat', icon: '💬', title: 'AI Study Assistant' },
+      { tab: 'teach', icon: '🧑‍🏫', title: 'Teach Me' },
+      { tab: 'notes', icon: '📝', title: 'AI Notes' },
+    ],
+  },
+  {
+    label: 'Practice & Plan',
+    items: [
+      { tab: 'practice', icon: '✍️', title: 'Quizzes & Mocks' },
+      { tab: 'flashcards', icon: '🗂️', title: 'Flashcards' },
+      { tab: 'planner', icon: '🗓️', title: 'Study Planner' },
+    ],
+  },
+];
 
 export default function Sidebar({
   activeTab,
@@ -41,32 +68,26 @@ export default function Sidebar({
       </button>
 
       <nav className="sidebar-nav">
-        <button
-          className={`nav-item ${activeTab === 'chat' ? 'active' : ''}`}
-          onClick={() => onSelectTab('chat')}
-        >
-          <span className="nav-icon">💬</span>
-          <span className="nav-label">AI Study Assistant</span>
-        </button>
-
-        <button
-          className={`nav-item ${activeTab === 'documents' ? 'active' : ''}`}
-          onClick={() => onSelectTab('documents')}
-        >
-          <span className="nav-icon">📚</span>
-          <span className="nav-label">Study Materials</span>
-          {documents.length > 0 && (
-            <span className="nav-badge">{documents.length}</span>
-          )}
-        </button>
-
-        <button
-          className={`nav-item ${activeTab === 'analysis' ? 'active' : ''}`}
-          onClick={() => onSelectTab('analysis')}
-        >
-          <span className="nav-icon">📊</span>
-          <span className="nav-label">Course Analysis</span>
-        </button>
+        {NAV_GROUPS.map((group) => (
+          <div key={group.label} style={{ marginBottom: '6px' }}>
+            <div style={{ fontSize: '10.5px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--text-muted)', padding: '6px 10px 2px' }}>
+              {group.label}
+            </div>
+            {group.items.map((item) => (
+              <button
+                key={item.tab}
+                className={`nav-item ${activeTab === item.tab ? 'active' : ''}`}
+                onClick={() => onSelectTab(item.tab)}
+              >
+                <span className="nav-icon">{item.icon}</span>
+                <span className="nav-label">{item.title}</span>
+                {item.badge && documents.length > 0 && (
+                  <span className="nav-badge">{documents.length}</span>
+                )}
+              </button>
+            ))}
+          </div>
+        ))}
       </nav>
 
       {activeTab === 'chat' && (

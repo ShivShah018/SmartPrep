@@ -4,6 +4,12 @@ import ChatView from './components/ChatView';
 import DocumentsView from './components/DocumentsView';
 import DashboardView from './components/DashboardView';
 import UploadView from './components/UploadView';
+import TeachView from './components/TeachView';
+import NotesView from './components/NotesView';
+import PracticeView from './components/PracticeView';
+import FlashcardsView from './components/FlashcardsView';
+import PlannerView from './components/PlannerView';
+import AnalyticsView from './components/AnalyticsView';
 import FocusAudioPlayer from './components/FocusAudioPlayer';
 import AuthView from './components/AuthView';
 import { classifyQueryClient } from './utils/router';
@@ -26,6 +32,7 @@ import {
 } from './api/client';
 import type {
   AnalysisHistoryItem,
+  AppTab,
   AuthSession,
   AuthUser,
   DocumentCategory,
@@ -37,7 +44,13 @@ import type {
 } from './types';
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState<'chat' | 'documents' | 'analysis'>('chat');
+  const [activeTab, setActiveTab] = useState<AppTab>('chat');
+  const [topicContext, setTopicContext] = useState<{ topic: string; subject: string; unitName: string }>({
+    topic: '',
+    subject: '',
+    unitName: '',
+  });
+  const [analyticsRefresh, setAnalyticsRefresh] = useState(0);
   const [user, setUser] = useState<AuthUser | null>(getStoredUser());
   const [authChecking, setAuthChecking] = useState(Boolean(getAuthToken()));
 
@@ -320,6 +333,11 @@ export default function App() {
     setAnalysisError(null);
   };
 
+  const handleNavigateTopic = (tab: AppTab, topic: string, subject = '', unitName = '') => {
+    setTopicContext({ topic, subject, unitName });
+    setActiveTab(tab);
+  };
+
   if (authChecking) {
     return (
       <div className="auth-shell">
@@ -371,7 +389,11 @@ export default function App() {
         {activeTab === 'analysis' && (
           <div className="analysis-tab-wrapper">
             {analysisPhase === 'done' && analysisResult ? (
-              <DashboardView result={analysisResult} onReset={resetAnalysis} />
+              <DashboardView
+                result={analysisResult}
+                onReset={resetAnalysis}
+                onNavigateTopic={handleNavigateTopic}
+              />
             ) : (
               <UploadView
                 phase={analysisPhase}
@@ -383,6 +405,52 @@ export default function App() {
               />
             )}
           </div>
+        )}
+
+        {activeTab === 'teach' && (
+          <TeachView
+            initialTopic={topicContext.topic}
+            initialSubject={topicContext.subject}
+            initialUnit={topicContext.unitName}
+            onNavigateTopic={handleNavigateTopic}
+          />
+        )}
+
+        {activeTab === 'notes' && (
+          <NotesView
+            initialTopic={topicContext.topic}
+            initialSubject={topicContext.subject}
+            initialUnit={topicContext.unitName}
+          />
+        )}
+
+        {activeTab === 'practice' && (
+          <PracticeView
+            initialTopic={topicContext.topic}
+            initialSubject={topicContext.subject}
+            onAttemptSubmitted={() => setAnalyticsRefresh((n) => n + 1)}
+          />
+        )}
+
+        {activeTab === 'flashcards' && (
+          <FlashcardsView
+            initialTopic={topicContext.topic}
+            initialSubject={topicContext.subject}
+          />
+        )}
+
+        {activeTab === 'planner' && (
+          <PlannerView
+            onNavigateTopic={handleNavigateTopic}
+            onTaskUpdated={() => setAnalyticsRefresh((n) => n + 1)}
+          />
+        )}
+
+        {activeTab === 'analytics' && (
+          <AnalyticsView
+            onNavigateTopic={handleNavigateTopic}
+            refreshSignal={analyticsRefresh}
+          />
         )}
       </main>
 

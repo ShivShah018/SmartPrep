@@ -1,10 +1,11 @@
-import type { PriorityMatrixItem } from '../types';
+import type { AppTab, PriorityMatrixItem } from '../types';
 
 interface Props {
   matrix: PriorityMatrixItem[];
+  onNavigateTopic?: (tab: AppTab, topic: string, subject?: string, unitName?: string) => void;
 }
 
-export default function PriorityMatrixSection({ matrix }: Props) {
+export default function PriorityMatrixSection({ matrix, onNavigateTopic }: Props) {
   if (matrix.length === 0) return null;
 
   return (
@@ -61,7 +62,22 @@ export default function PriorityMatrixSection({ matrix }: Props) {
                     </span>
                   )}
                 </td>
-                <td style={{ color: 'var(--text-muted)' }}>{row.evidence}</td>
+                <td style={{ color: 'var(--text-muted)' }}>
+                  <div>{row.evidence}</div>
+                  {onNavigateTopic && (
+                    <div style={{ display: 'flex', gap: '6px', marginTop: '6px', flexWrap: 'wrap' }}>
+                      <button type="button" className="btn btn-ghost" style={{ padding: '2px 6px', fontSize: '11.5px' }} onClick={() => onNavigateTopic('teach', row.topic, '', row.unitName || '')}>
+                        Teach Me
+                      </button>
+                      <button type="button" className="btn btn-ghost" style={{ padding: '2px 6px', fontSize: '11.5px' }} onClick={() => onNavigateTopic('notes', row.topic, '', row.unitName || '')}>
+                        Notes
+                      </button>
+                      <button type="button" className="btn btn-ghost" style={{ padding: '2px 6px', fontSize: '11.5px' }} onClick={() => onNavigateTopic('practice', row.topic, '', row.unitName || '')}>
+                        Quiz
+                      </button>
+                    </div>
+                  )}
+                </td>
               </tr>
             ))}
           </tbody>

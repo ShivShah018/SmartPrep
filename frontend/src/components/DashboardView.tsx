@@ -1,4 +1,4 @@
-import type { AnalysisResult } from '../types';
+import type { AnalysisResult, AppTab } from '../types';
 import SummaryStats from './SummaryStats';
 import SyllabusSection from './SyllabusSection';
 import PriorityMatrixSection from './PriorityMatrixSection';
@@ -12,9 +12,10 @@ import CoverageSection from './CoverageSection';
 interface Props {
   result: AnalysisResult;
   onReset: () => void;
+  onNavigateTopic?: (tab: AppTab, topic: string, subject?: string, unitName?: string) => void;
 }
 
-export default function DashboardView({ result, onReset }: Props) {
+export default function DashboardView({ result, onReset, onNavigateTopic }: Props) {
   return (
     <main className="dashboard">
       <div className="dashboard-toolbar">
@@ -37,7 +38,7 @@ export default function DashboardView({ result, onReset }: Props) {
         mappingQuality={result.mappingQuality}
         documentErrors={result.documentErrors}
       />
-      <PriorityMatrixSection matrix={result.priorityMatrix || []} />
+      <PriorityMatrixSection matrix={result.priorityMatrix || []} onNavigateTopic={onNavigateTopic} />
       <SyllabusSection units={result.syllabusUnits} prerequisites={result.prerequisites} />
       <CrossDocMatrixSection matrix={result.crossDocumentMatrix} />
       <TopicsSection topics={result.topics} />

@@ -248,3 +248,194 @@ export interface ChatMessage {
   createdAt: string;
   isProcessing?: boolean;
 }
+
+export type AppTab =
+  | 'chat'
+  | 'documents'
+  | 'analysis'
+  | 'teach'
+  | 'notes'
+  | 'practice'
+  | 'flashcards'
+  | 'planner'
+  | 'analytics';
+
+export interface LearningSession {
+  id: string;
+  subject: string;
+  unitName: string;
+  topic: string;
+  level: 'beginner' | 'intermediate' | 'advanced';
+  messages: Array<{
+    id: string;
+    role: 'user' | 'assistant';
+    content: string;
+    sources?: SourceReference[];
+    createdAt: string;
+  }>;
+  sources: SourceReference[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type NoteMode =
+  | 'topic'
+  | 'chapter'
+  | 'unit'
+  | 'definitions'
+  | 'concepts'
+  | 'formulas'
+  | 'quick_revision'
+  | 'exam_oriented';
+
+export interface GeneratedNote {
+  id: string;
+  subject: string;
+  unitName: string;
+  topic: string;
+  mode: NoteMode;
+  title: string;
+  content: string;
+  sources: SourceReference[];
+  reused?: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PracticeQuestion {
+  id: string;
+  questionText: string;
+  questionType: 'mcq' | 'true_false' | 'short_answer' | 'long_answer' | 'numerical';
+  options: string[];
+  correctAnswer?: string;
+  explanation?: string;
+  topic: string;
+  unitName: string;
+  difficulty: 'easy' | 'medium' | 'hard';
+  marks: number;
+  sourceReferences?: Array<{ documentName: string; pageNumber: number }>;
+}
+
+export interface QuestionSet {
+  id: string;
+  subject: string;
+  unitName: string;
+  topic: string;
+  difficulty: string;
+  questionType: string;
+  disclaimer?: string;
+  questions: PracticeQuestion[];
+  createdAt: string;
+}
+
+export interface QuizAttempt {
+  id: string;
+  questionSetId: string | null;
+  mode: 'quiz' | 'mock';
+  subject: string;
+  title: string;
+  questions: PracticeQuestion[];
+  answers: Record<string, string>;
+  markedForReview: string[];
+  durationSeconds: number;
+  startedAt: string;
+  expiresAt: string | null;
+  submittedAt: string | null;
+  status: 'in_progress' | 'submitted' | 'expired';
+  score: number;
+  totalMarks: number;
+  accuracy: number;
+  topicBreakdown: Record<string, { correct: number; total: number; accuracy: number }>;
+  questionResults?: Array<{
+    questionId: string;
+    submittedAnswer: string | null;
+    correctAnswer: string;
+    isCorrect: boolean;
+    unanswered: boolean;
+    marksEarned: number;
+    marksPossible: number;
+    explanation: string;
+    formativeFeedback: string | null;
+  }>;
+}
+
+export interface Flashcard {
+  id: string;
+  type: 'definition' | 'concept' | 'formula' | 'qa' | 'pyq_inspired';
+  front: string;
+  back: string;
+  formula?: string;
+  sourceReference?: string;
+  difficulty: 'easy' | 'medium' | 'hard';
+  intervalDays: number;
+  easeFactor: number;
+  reviewCount: number;
+  lastReviewedAt: string | null;
+  nextReviewAt: string;
+}
+
+export interface FlashcardDeck {
+  id: string;
+  subject: string;
+  unitName: string;
+  topic: string;
+  title: string;
+  cards: Flashcard[];
+  createdAt: string;
+}
+
+export interface StudyTask {
+  id: string;
+  date: string;
+  topic: string;
+  unitName: string;
+  taskType: string;
+  durationMinutes: number;
+  priority: 'High' | 'Medium' | 'Low';
+  completed: boolean;
+}
+
+export interface StudyPlan {
+  id: string;
+  subject: string;
+  examDate: string;
+  dailyHours: number;
+  sessionMinutes: number;
+  cycleDetected?: boolean;
+  cycleNodes?: string[];
+  tasks: StudyTask[];
+  unscheduledTopics: Array<{ topic: string; reason: string }>;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface StudentAnalytics {
+  summary: {
+    totalQuizzesAttempted: number;
+    totalMocksAttempted: number;
+    overallObjectiveAccuracy: number;
+    objectiveDenominator: string;
+    completedStudyTasks: number;
+    remainingStudyTasks: number;
+    flashcardsTotal: number;
+    flashcardsDue: number;
+    flashcardsReviewed: number;
+    syllabusPreparationProgress: number;
+    generatedNotesCount: number;
+  };
+  subjectAccuracy: Array<{ subject: string; attempts: number; correct: number; total: number; accuracy: number }>;
+  topicAccuracy: Array<{ topic: string; correct: number; total: number; accuracy: number }>;
+  recentTrends: Array<{ id: string; title: string; mode: string; accuracy: number; score: number; totalMarks: number; submittedAt: string }>;
+  strongTopics: Array<{ topic: string; accuracy: number; attempts: number; correct: number }>;
+  weakTopics: Array<{
+    topic: string;
+    accuracy: number | null;
+    attempts: number;
+    correct: number;
+    weaknessScore: number;
+    hasNotesGap: boolean;
+    insufficientEvidence: boolean;
+    reason: string;
+    actions: string[];
+  }>;
+}
