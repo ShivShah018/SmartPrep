@@ -1,19 +1,18 @@
 import express from 'express';
-import multer from 'multer';
 import { uploadDocuments, listDocuments, deleteDocument } from '../controllers/documents.controller.js';
-import { config } from '../config.js';
+import { upload } from '../middleware/upload.js';
+import { rateLimit } from '../middleware/rateLimit.js';
 
 const router = express.Router();
 
-const upload = multer({
-  storage: multer.memoryStorage(),
-  limits: {
-    fileSize: config.maxFileSizeMb * 1024 * 1024,
-    files: config.maxFiles,
-  },
+const uploadLimiter = rateLimit({
+  windowMs: 60_000,
+  max: 20,
+  keyPrefix: 'documents-upload',
+  message: 'Too many uploads. Please wait a moment before trying again.',
 });
 
-router.post('/upload', upload.array('files'), uploadDocuments);
+router.post('/upload', uploadLimiter, upload.array('files'), uploadDocuments);
 router.get('/', listDocuments);
 router.delete('/:id', deleteDocument);
 
