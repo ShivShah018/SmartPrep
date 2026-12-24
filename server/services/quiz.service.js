@@ -3,7 +3,8 @@ import { db } from '../config/database.js';
 import { generateQuestionSet } from './questions.service.js';
 import { AppError } from '../utils/errors.js';
 
-export function sanitizeAttemptForClient(attempt) {
+export function sanitizeAttemptForClient(savedAttempt) {
+  const attempt = restoreQuizQuestionResults(savedAttempt);
   const revealed = attempt.status === 'submitted' || attempt.status === 'expired';
   return {
     ...attempt,
@@ -139,6 +140,19 @@ export function gradeAttemptQuestions(questions, answers = {}) {
   };
 }
 
+// MySQL retains the immutable questions and submitted answers, but not the
+// per-question result array. Reconstruct the deterministic results for reloads,
+// analytics, and retry-incorrect without changing stored scores or revealing
+// answers on in-progress attempts.
+export function restoreQuizQuestionResults(attempt) {
+  if (!attempt || !['submitted', 'expired'].includes(attempt.status)) return attempt;
+  if (Array.isArray(attempt.questionResults) && attempt.questionResults.length > 0) return attempt;
+  return {
+    ...attempt,
+    questionResults: gradeAttemptQuestions(attempt.questions || [], attempt.answers || {}).questionResults,
+  };
+}
+
 export async function startQuizOrMockAttempt({
   mode = 'quiz',
   questionSetId = null,
@@ -161,7 +175,7 @@ export async function startQuizOrMockAttempt({
   let activeTitle = title;
 
   if (incorrectOnlyFromAttemptId) {
-    const prev = await db.getQuizAttempt(incorrectOnlyFromAttemptId, userId);
+    const prev = restoreQuizQuestionResults(await db.getQuizAttempt(incorrectOnlyFromAttemptId, userId));
     if (!prev) throw new AppError('Previous attempt not found.', 404);
     const wrongIds = new Set(
       (prev.questionResults || []).filter((r) => !r.isCorrect).map((r) => r.questionId)

@@ -1,4 +1,5 @@
 import { db } from '../config/database.js';
+import { restoreQuizQuestionResults } from './quiz.service.js';
 
 /**
  * Computes real student performance analytics and weak-topic intelligence
@@ -22,7 +23,8 @@ export async function computeStudentAnalytics(userId) {
   const subjectStats = new Map();
   const topicStats = new Map();
 
-  for (const attempt of submitted) {
+  for (const savedAttempt of submitted) {
+    const attempt = restoreQuizQuestionResults(savedAttempt);
     const subj = attempt.subject || 'General';
     if (!subjectStats.has(subj)) {
       subjectStats.set(subj, { subject: subj, attempts: 0, correct: 0, total: 0, accuracy: 0 });
