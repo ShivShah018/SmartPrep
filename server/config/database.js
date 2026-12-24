@@ -432,17 +432,34 @@ export async function initDatabase() {
   const database = process.env.MYSQL_DATABASE || 'smartprep';
   const port = Number(process.env.MYSQL_PORT || 3306);
 
+  // Managed MySQL providers may require verified TLS over the public endpoint.
+  const ssl = process.env.MYSQL_SSL === 'true'
+    ? { minVersion: 'TLSv1.2', rejectUnauthorized: true, verifyIdentity: true }
+    : undefined;
+  // mysql2 now disables unencrypted RSA-key retrieval. Only permit it for
+  // local development/CI loopback or an explicitly opted-in local Docker network.
+  // Public managed database connections must use verified TLS instead.
+  const isLoopback = ['localhost', '127.0.0.1', '::1'].includes(host);
+  const allowPublicKeyRetrieval = !ssl && (
+    (!config.isProduction && isLoopback) ||
+    (process.env.MYSQL_ALLOW_LOCAL_KEY_RETRIEVAL === 'true' && host === 'mysql')
+  );
+  const connectionOptions = { host, user, password, port, ssl, allowPublicKeyRetrieval };
+
   try {
-    const tempConnection = await mysql.createConnection({ host, user, password, port });
-    await tempConnection.query(`CREATE DATABASE IF NOT EXISTS \`${database}\`;`);
-    await tempConnection.end();
+    // Allow a provisioned database and scoped user without CREATE DATABASE privileges.
+    if (process.env.MYSQL_SKIP_CREATE_DATABASE !== 'true') {
+      const tempConnection = await mysql.createConnection(connectionOptions);
+      try {
+        await tempConnection.query(`CREATE DATABASE IF NOT EXISTS ??;`, [database]);
+      } finally {
+        await tempConnection.end();
+      }
+    }
 
     mysqlPool = mysql.createPool({
-      host,
-      user,
-      password,
+      ...connectionOptions,
       database,
-      port,
       waitForConnections: true,
       connectionLimit: 10,
       queueLimit: 0,

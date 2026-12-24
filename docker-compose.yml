@@ -41,6 +41,8 @@ services:
       MYSQL_PASSWORD: ${MYSQL_ROOT_PASSWORD:-smartprep_local_pw}
       MYSQL_DATABASE: ${MYSQL_DATABASE:-smartprep}
       MYSQL_REQUIRED: "true"
+      # Local Compose network only; cloud deployments use verified TLS.
+      MYSQL_ALLOW_LOCAL_KEY_RETRIEVAL: "true"
 
 volumes:
   mysql_data:

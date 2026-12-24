@@ -1,0 +1,62 @@
+# SmartPrep production stack. Secrets are supplied through Render, never committed.
+services:
+  - type: web
+    name: smartprep-api
+    runtime: docker
+    plan: free
+    region: singapore
+    rootDir: server
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /health/ready
+    autoDeployTrigger: checksPass
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: "8000"
+      - key: TRUST_PROXY
+        value: "true"
+      - key: AUTH_SECRET
+        generateValue: true
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: MYSQL_REQUIRED
+        value: "true"
+      - key: MYSQL_SSL
+        value: "true"
+      - key: MYSQL_HOST
+        sync: false
+      - key: MYSQL_PORT
+        value: "4000"
+      - key: MYSQL_USER
+        sync: false
+      - key: MYSQL_PASSWORD
+        sync: false
+      - key: MYSQL_DATABASE
+        value: smartprep
+      - key: CORS_ORIGIN
+        fromService:
+          type: web
+          name: smartprep-web
+          envVarKey: RENDER_EXTERNAL_URL
+
+  - type: web
+    name: smartprep-web
+    runtime: static
+    rootDir: frontend
+    buildCommand: npm ci && npm run build
+    staticPublishPath: ./dist
+    autoDeployTrigger: checksPass
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    envVars:
+      - key: SKIP_INSTALL_DEPS
+        value: "true"
+      - key: VITE_API_URL
+        fromService:
+          type: web
+          name: smartprep-api
+          envVarKey: RENDER_EXTERNAL_URL
