@@ -434,9 +434,17 @@ export async function initDatabase() {
 
   // Managed MySQL providers may require verified TLS over the public endpoint.
   const ssl = process.env.MYSQL_SSL === 'true'
-    ? { minVersion: 'TLSv1.2', rejectUnauthorized: true }
+    ? { minVersion: 'TLSv1.2', rejectUnauthorized: true, verifyIdentity: true }
     : undefined;
-  const connectionOptions = { host, user, password, port, ssl };
+  // mysql2 now disables unencrypted RSA-key retrieval. Only permit it for
+  // local development/CI loopback or an explicitly opted-in local Docker network.
+  // Public managed database connections must use verified TLS instead.
+  const isLoopback = ['localhost', '127.0.0.1', '::1'].includes(host);
+  const allowPublicKeyRetrieval = !ssl && (
+    (!config.isProduction && isLoopback) ||
+    (process.env.MYSQL_ALLOW_LOCAL_KEY_RETRIEVAL === 'true' && host === 'mysql')
+  );
+  const connectionOptions = { host, user, password, port, ssl, allowPublicKeyRetrieval };
 
   try {
     // Allow a provisioned database and scoped user without CREATE DATABASE privileges.
