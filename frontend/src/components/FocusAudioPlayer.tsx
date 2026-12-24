@@ -140,29 +140,9 @@ export default function FocusAudioPlayer() {
       addNoiseLayer('pink', 'bandpass', 950, 0.6, 0.85);
       addNoiseLayer('white', 'bandpass', 3400, 1.2, 0.16);
     } else if (type === 'flight') {
-      // Airplane cabin airflow + subtle low-frequency engine drone
-      addNoiseLayer('brown', 'lowpass', 320, 0.8, 0.85);
-      addNoiseLayer('pink', 'bandpass', 620, 0.9, 0.32);
-
-      const oscLow = ctx.createOscillator();
-      oscLow.type = 'sine';
-      oscLow.frequency.setValueAtTime(58, ctx.currentTime);
-      const oscLowGain = ctx.createGain();
-      oscLowGain.gain.setValueAtTime(0.08, ctx.currentTime);
-      oscLow.connect(oscLowGain);
-      oscLowGain.connect(masterGain);
-      oscLow.start();
-
-      const oscHarmonic = ctx.createOscillator();
-      oscHarmonic.type = 'sine';
-      oscHarmonic.frequency.setValueAtTime(116, ctx.currentTime);
-      const oscHarmonicGain = ctx.createGain();
-      oscHarmonicGain.gain.setValueAtTime(0.035, ctx.currentTime);
-      oscHarmonic.connect(oscHarmonicGain);
-      oscHarmonicGain.connect(masterGain);
-      oscHarmonic.start();
-
-      nodes.push(oscLow, oscLowGain, oscHarmonic, oscHarmonicGain);
+      // Peaceful inside-cabin ambience: gentle muted airflow without harsh drones
+      addNoiseLayer('brown', 'lowpass', 210, 0.65, 0.68);
+      addNoiseLayer('pink', 'lowpass', 320, 0.7, 0.14);
     } else if (type === 'ocean') {
       // Brown/pink noise modulated by a slow wave-swell LFO
       const { filter } = addNoiseLayer('pink', 'lowpass', 420, 0.7, 0.85);

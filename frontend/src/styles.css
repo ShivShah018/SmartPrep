@@ -1195,11 +1195,34 @@ body {
   font-size: 11px;
 }
 
+.markdown-content {
+  line-height: 1.72;
+}
+
+.markdown-content p,
+.markdown-content li {
+  line-height: 1.75;
+}
+
+.markdown-content p .katex,
+.markdown-content li .katex {
+  font-size: 1.03em;
+  line-height: 1.4;
+  display: inline-block;
+  vertical-align: middle;
+  margin: 0.14em 0.06em;
+}
+
 .markdown-content .katex-display {
   overflow-x: auto;
   overflow-y: hidden;
-  padding: 0.4rem 0;
-  margin: 0.5rem 0;
+  padding: 0.65rem 0.25rem;
+  margin: 0.75rem 0;
+}
+
+.markdown-content .katex-display > .katex {
+  display: inline-block;
+  margin: 0;
 }
 
 /* Focus Audio Widget */
