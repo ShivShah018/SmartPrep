@@ -4,6 +4,8 @@ import { v4 as uuidv4 } from 'uuid';
 import { initDatabase, closeDatabase, db } from '../config/database.js';
 import { hashPassword } from '../services/auth.service.js';
 import { generateLocalEmbedding } from '../services/embedding.service.js';
+import { getQuizAttemptById, startQuizOrMockAttempt, submitQuizAttempt } from '../services/quiz.service.js';
+import { computeStudentAnalytics } from '../services/analytics.service.js';
 
 const hasMysqlEnv = Boolean(process.env.MYSQL_HOST && process.env.MYSQL_DATABASE);
 
@@ -102,7 +104,33 @@ test('MySQL integration: migrations, FKs, transactions, isolation & readiness', 
     assert.equal((await db.getMessages(convId, u1.id)).length, 1);
     assert.equal((await db.getMessages(convId, u2.id)).length, 0);
 
-    // 6. Clean transactional deletes
+    // 6. Submitted quiz review, retry, and objective analytics survive SQL reloads.
+    const questionSetId = uuidv4();
+    const questions = [
+      { id: uuidv4(), questionText: 'Is a sorted array required?', questionType: 'true_false', options: ['True', 'False'], correctAnswer: 'True', explanation: 'Binary search needs sorted order.', topic: 'Binary Search', marks: 1 },
+      { id: uuidv4(), questionText: 'Worst-case time complexity?', questionType: 'mcq', options: ['O(log n)', 'O(n)'], correctAnswer: 'O(log n)', explanation: 'The search space halves.', topic: 'Binary Search', marks: 1 },
+    ];
+    await db.saveQuestionSet({ id: questionSetId, subject: 'DSA', topic: 'Binary Search', questions }, u1.id);
+    const attempt = await startQuizOrMockAttempt({ questionSetId, userId: u1.id });
+    assert.equal(attempt.questions[0].correctAnswer, undefined);
+    await submitQuizAttempt({
+      attemptId: attempt.id,
+      answers: { [questions[0].id]: 'True', [questions[1].id]: 'O(n)' },
+      userId: u1.id,
+    });
+
+    const reloaded = await getQuizAttemptById(attempt.id, u1.id);
+    assert.equal(reloaded.questionResults.length, 2);
+    assert.equal(reloaded.questionResults[0].isCorrect, true);
+    assert.equal(reloaded.questionResults[1].isCorrect, false);
+    const analytics = await computeStudentAnalytics(u1.id);
+    assert.equal(analytics.summary.objectiveDenominator, '1/2');
+    assert.equal(analytics.summary.overallObjectiveAccuracy, 50);
+    const retry = await startQuizOrMockAttempt({ incorrectOnlyFromAttemptId: attempt.id, userId: u1.id });
+    assert.deepEqual(retry.questions.map((q) => q.id), [questions[1].id]);
+    assert.equal(retry.questions[0].correctAnswer, undefined);
+
+    // 7. Clean transactional deletes
     assert.equal(await db.deleteConversation(convId, u1.id), true);
     assert.equal(await db.deleteDocument(docId, u1.id), true);
   } finally {
