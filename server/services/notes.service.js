@@ -5,6 +5,7 @@ import { db } from '../config/database.js';
 import { retrieveRelevantChunks } from './retrieval.service.js';
 import { mapSources } from './rag.service.js';
 import { generateTextWithFallback } from './gemini.client.js';
+import { MATH_FORMATTING_GUIDELINES } from './prompt.constants.js';
 import { AppError } from '../utils/errors.js';
 
 export const NOTE_MODES = {
@@ -44,6 +45,8 @@ RULES:
 2. Preserve all mathematical equations and symbols using LaTeX ($...$ or $$...$$).
 3. Format cleanly in Markdown tailored to "${modeLabel}" (clear headings, bullet points, definitions, formulas, and exam tips where appropriate).
 4. If the excerpts do not cover a sub-area, state what is missing rather than inventing facts.
+
+${MATH_FORMATTING_GUIDELINES}
 
 SOURCE EXCERPTS:
 ---

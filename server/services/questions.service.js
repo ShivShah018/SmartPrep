@@ -6,6 +6,7 @@ import { db } from '../config/database.js';
 import { retrieveRelevantChunks } from './retrieval.service.js';
 import { mapSources } from './rag.service.js';
 import { generateTextWithFallback } from './gemini.client.js';
+import { JSON_MATH_FORMATTING_NOTE } from './prompt.constants.js';
 import { AppError } from '../utils/errors.js';
 
 export const generatedQuestionSchema = z.object({
@@ -245,6 +246,7 @@ export async function generateQuestionSet({
     const prompt = `Generate ${safeCount} distinct academic practice questions for Subject: "${cleanSubject || 'General'}", Unit: "${cleanUnit || 'General'}", Topic: "${cleanTopic}".
 Difficulty: ${difficulty} | Question Type: ${questionType} | Informed by: ${sourceType}.
 Return a JSON array of objects with fields: questionText, questionType ("mcq"|"true_false"|"short_answer"|"long_answer"|"numerical"), options (array of 4 strings for mcq, ["True","False"] for true_false, [] otherwise), correctAnswer, explanation, topic, unitName, difficulty ("easy"|"medium"|"hard"), marks (number).
+${JSON_MATH_FORMATTING_NOTE}
 Ground questions in these excerpts:\n${excerpts}`;
 
     try {

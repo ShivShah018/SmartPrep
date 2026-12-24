@@ -238,6 +238,8 @@ test('grounded prompt and source mapping expose only retrieved evidence', () => 
   assert.ok(prompt.includes('Use ONLY the SOURCE MATERIAL EXCERPTS'));
   assert.ok(prompt.includes('I couldn\'t find enough information'));
   assert.ok(prompt.includes('PREVIOUS CONVERSATION CONTEXT'));
+  assert.ok(prompt.includes('\\frac{numerator}{denominator}'));
+  assert.ok(prompt.includes('\\begin{aligned}'));
   assert.ok(prompt.includes('USER QUESTION: How does TCP deliver data reliably?'));
 
   const sources = mapSources(retrieved);

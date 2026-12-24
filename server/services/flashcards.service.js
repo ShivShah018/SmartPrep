@@ -4,6 +4,7 @@ import { db } from '../config/database.js';
 import { retrieveRelevantChunks } from './retrieval.service.js';
 import { mapSources } from './rag.service.js';
 import { generateTextWithFallback } from './gemini.client.js';
+import { JSON_MATH_FORMATTING_NOTE } from './prompt.constants.js';
 import { AppError } from '../utils/errors.js';
 
 /**
@@ -96,6 +97,7 @@ export async function generateFlashcardDeck({
       : cleanTopic;
     const prompt = `Create ${safeCount} academic flashcards for topic "${cleanTopic}".
 Return a JSON array of objects with fields: type ("definition"|"concept"|"formula"|"qa"|"pyq_inspired"), front, back, formula (optional LaTeX string), sourceReference.
+${JSON_MATH_FORMATTING_NOTE}
 Excerpts:\n${excerpts}`;
 
     try {
