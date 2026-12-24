@@ -4,6 +4,8 @@ import { classifyQueryClient } from './router';
 describe('client query router', () => {
   it('keeps greetings and thanks in general mode', () => {
     expect(classifyQueryClient('hi', 'rag')).toBe('general');
+    expect(classifyQueryClient('how r u', 'rag')).toBe('general');
+    expect(classifyQueryClient('how are you?', 'rag')).toBe('general');
     expect(classifyQueryClient('thanks!', 'rag')).toBe('general');
     expect(classifyQueryClient('what can you do?', 'rag')).toBe('general');
   });

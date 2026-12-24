@@ -1195,6 +1195,13 @@ body {
   font-size: 11px;
 }
 
+.markdown-content .katex-display {
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 0.4rem 0;
+  margin: 0.5rem 0;
+}
+
 /* Focus Audio Widget */
 .focus-audio-widget {
   position: fixed;

@@ -7,6 +7,8 @@ async function runRouterTests() {
   const testCases = [
     { query: 'hi', mode: 'rag', docCount: 2, expected: 'GENERAL' },
     { query: 'hello', mode: 'rag', docCount: 2, expected: 'GENERAL' },
+    { query: 'how r u', mode: 'rag', docCount: 2, expected: 'GENERAL' },
+    { query: 'how are you?', mode: 'rag', docCount: 2, expected: 'GENERAL' },
     { query: 'thanks', mode: 'rag', docCount: 2, expected: 'GENERAL' },
     { query: 'thanks!', mode: 'rag', docCount: 2, expected: 'GENERAL' },
     { query: 'Hello.', mode: 'rag', docCount: 2, expected: 'GENERAL' },

@@ -141,6 +141,27 @@ const NO_DOCUMENTS_MESSAGE =
 const INSUFFICIENT_MESSAGE =
   "I couldn't find enough information in your uploaded material to answer this confidently. You can rephrase the question, upload more relevant material, or switch to General AI mode.";
 
+function buildCasualReply(query, documentCount) {
+  const normalized = (query || '').trim().toLowerCase().replace(/[!.?,;:]+$/g, '');
+  const docHint = documentCount > 0
+    ? `You have ${documentCount} study document(s) ready — ask me anything about them, or switch to Teach Me / Notes / Quiz!`
+    : 'Upload your syllabus, notes, or PYQs in Study Materials, or ask me any academic question!';
+
+  if (/^(thanks|thank you|thx|ty)\b/.test(normalized)) {
+    return "You're welcome! Let me know whenever you want to review a topic, solve a PYQ, or take a quick quiz.";
+  }
+  if (/^(bye|goodbye|see you|see ya)\b/.test(normalized)) {
+    return 'All the best with your exam prep! Come back anytime you want to revise.';
+  }
+  if (/^(how are|how r|hru|how is it going|how do you do|whats up|what's up|wassup|sup)\b/.test(normalized)) {
+    return `Doing great and ready to help you study! ${docHint}`;
+  }
+  if (/^(who are you|what can you do|help|help me|explain what you can do)\b/.test(normalized)) {
+    return 'I am **SmartPrep AI**, your academic exam assistant. I can answer questions from your uploaded notes with page citations, explain tough concepts step by step, generate notes/quizzes/flashcards, and plan your study schedule.';
+  }
+  return `Hi! I'm **SmartPrep AI**. ${docHint}`;
+}
+
 /**
  * Main RAG entry point. Emits `onSources` as soon as retrieval is complete and
  * `onChunk` for each streamed token. Sources are always derived from retrieved
@@ -195,6 +216,13 @@ export async function generateRAGAnswerStream({
     const message = (documentCount ?? 0) === 0 ? NO_DOCUMENTS_MESSAGE : INSUFFICIENT_MESSAGE;
     if (onChunk) onChunk(message);
     return finish(message, 'rag');
+  }
+
+  // Instant fast-path for greetings and casual gesture messages (no LLM wait needed)
+  if (classification.reason === 'casual-conversation' || classification.reason === 'empty-query') {
+    const answer = buildCasualReply(query, documentCount);
+    if (onChunk) onChunk(answer);
+    return finish(answer, 'general');
   }
 
   if (!config.geminiApiKey) {

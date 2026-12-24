@@ -7,8 +7,12 @@
  */
 
 const GREETINGS_AND_CASUAL = new Set([
-  'hi', 'hello', 'hey', 'heya', 'hola', 'greetings',
-  'thanks', 'thank you', 'thx', 'ty', 'ok', 'okay', 'cool', 'great', 'awesome', 'fine',
+  'hi', 'hello', 'hey', 'heya', 'hola', 'greetings', 'yo', 'sup', 'wassup',
+  "what's up", 'whats up', 'how are you', 'how r u', 'how are u', 'hru',
+  'how are you doing', 'how is it going', 'how do you do',
+  'good', 'i am good', 'im good', "i'm good", 'doing good', 'great', 'awesome', 'fine', 'cool',
+  'thanks', 'thank you', 'thx', 'ty', 'ok', 'okay',
+  'bye', 'goodbye', 'see you', 'see ya', 'nice to meet you',
   'good morning', 'good afternoon', 'good evening', 'good night',
   'who are you', 'who are you?', 'what can you do', 'what can you do?',
   'help', 'help me', 'tell me a joke', 'explain what you can do',
@@ -16,7 +20,7 @@ const GREETINGS_AND_CASUAL = new Set([
 
 const CASUAL_PREFIXES = [
   'hi ', 'hello ', 'hey ', 'thanks ', 'thank you ', 'good morning',
-  'good afternoon', 'good evening',
+  'good afternoon', 'good evening', 'how are ', 'how r ', 'nice to meet ',
 ];
 
 function isCasual(trimmed: string): boolean {
