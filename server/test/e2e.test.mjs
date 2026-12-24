@@ -264,3 +264,28 @@ test('user data is isolated between accounts', async () => {
   });
   assert.equal(forged.status, 401);
 });
+
+test('chat SSE completes after the POST body is consumed and persists its answer', async () => {
+  const response = await fetch(`${baseUrl}/api/chat/stream`, {
+    method: 'POST',
+    headers: { ...authHeaders(primaryToken), 'Content-Type': 'application/json' },
+    body: JSON.stringify({ query: 'What is a low-pass filter?', mode: 'general' }),
+    signal: AbortSignal.timeout(10000),
+  });
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get('content-type'), /text\/event-stream/);
+  const stream = await response.text();
+  assert.match(stream, /event: meta\n/);
+  assert.match(stream, /event: chunk\n/);
+  assert.match(stream, /event: done\n/);
+  const done = stream.match(/event: done\ndata: (.+)\n/);
+  assert.ok(done, 'the server must send its terminal event and close the response');
+  const payload = JSON.parse(done[1]);
+  assert.ok(payload.assistantMessage.content.length > 0);
+  const saved = await fetch(`${baseUrl}/api/chat/conversations/${payload.conversationId}`, {
+    headers: authHeaders(primaryToken),
+  });
+  assert.equal(saved.status, 200);
+  const { data } = await saved.json();
+  assert.ok(data.messages.some((message) => message.id === payload.assistantMessage.id));
+});

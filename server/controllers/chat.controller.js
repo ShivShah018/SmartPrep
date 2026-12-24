@@ -163,7 +163,9 @@ export async function sendMessage(req, res, next) {
 export async function sendMessageStream(req, res, next) {
   let heartbeat = null;
   let clientClosed = false;
-  req.on('close', () => {
+  // IncomingMessage closes when its request body is consumed, not only
+  // when the browser disconnects. Track the outgoing SSE response instead.
+  res.once('close', () => {
     clientClosed = true;
     if (heartbeat) {
       clearInterval(heartbeat);
