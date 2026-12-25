@@ -3,6 +3,10 @@
 [![SmartPrep CI](https://github.com/ShivShah018/SmartPrep/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ShivShah018/SmartPrep/actions/workflows/ci.yml)
 ![Release](https://img.shields.io/badge/release-v1.0.0-blue)
 
+**Live Demo:** [smartprep-web-6snm.onrender.com](https://smartprep-web-6snm.onrender.com)
+
+The live demo uses a free-tier backend; the first request after inactivity may take longer while it starts up.
+
 SmartPrep AI is an academic intelligence and semester examination preparation platform built with **React 18, TypeScript, Node.js, Express, MySQL 8+, and Google Gemini**. It transforms a student's uploaded syllabus, lecture notes, and previous-year question papers (PYQs) into a unified learning, practice, assessment, and study-planning workspace.
 
 ---
@@ -74,7 +78,7 @@ flowchart LR
 - **Frontend:** React 18, TypeScript, Vite, Axios, React Markdown, Remark GFM, Vitest, Testing Library, ESLint.
 - **Backend:** Node.js (>= 18), Express 4, Multer 2, `pdf-parse`, `mammoth`, `mysql2`, Zod 4, `@google/generative-ai`, ESLint.
 - **Database:** MySQL 8+.
-- **DevOps & CI:** Docker, Docker Compose, GitHub Actions (`.github/workflows/ci.yml`), Vercel configuration (`frontend/vercel.json`).
+- **DevOps & CI:** Docker, Docker Compose, GitHub Actions (`.github/workflows/ci.yml`), Render Blueprint (`render.yaml`), and optional Vercel configuration (`frontend/vercel.json`).
 
 ---
 
@@ -142,7 +146,7 @@ npm audit --omit=dev --audit-level=high
 
 ## Known Limitations & Deployment Status
 
-- **Deployment Status:** Production deployment (Vercel frontend, Dockerized backend on Render/Railway, managed MySQL 8) is configured and verified via CI/Docker build, but **live public deployment has not yet been provisioned**.
+- **Deployment Status:** SmartPrep AI is deployed publicly on Render, with a React static frontend, Dockerized Express backend, managed MySQL-compatible TiDB Cloud database, and Google Gemini integration. [Launch the live demo](https://smartprep-web-6snm.onrender.com).
 - **Vector Search Scaling:** Retrieval performs an in-memory per-user scan; suitable for student/course workloads, while large multi-tenant scale would benefit from a dedicated vector index.
 - **Rate Limiting:** The built-in rate limiter uses per-process memory (use a shared store such as Redis for multi-instance horizontal scaling).
 - **Offline Mode:** When `GEMINI_API_KEY` is omitted, AI modules gracefully fall back to deterministic local extraction and templates rather than LLM synthesis.
@@ -152,7 +156,6 @@ npm audit --omit=dev --audit-level=high
 
 ## Roadmap
 
-- Provision live production deployment (Vercel + Render/Railway + managed MySQL 8).
 - Add exportable PDF study reports and mock exam performance breakdowns.
 - Evaluate optional vector index backing for larger multi-course document libraries.
 
